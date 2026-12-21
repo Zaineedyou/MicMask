@@ -32,8 +32,15 @@ object OrtLoad {
         synchronized(keep) { keep.remove(this) }?.options?.close()
     }
 
-    fun create(env: OrtEnvironment, path: String, mk: () -> OrtSession.SessionOptions) =
-        open(mk()) { env.createSession(path, it) }
+    fun create(env: OrtEnvironment, path: String, mk: () -> OrtSession.SessionOptions): OrtSession {
+        val o = mk()
+        if (!GpuEp.isGpu(o)) return open(o) { env.createSession(path, it) }
+        return try { open(o) { env.createSession(path, it) } }
+        catch (t: Throwable) {
+            L.e("GPU(Vulkan) 加载失败，改用 CPU：$path", t)
+            GpuEp.cpuOnly { open(mk()) { env.createSession(path, it) } }
+        }
+    }
 
     private fun ver() = runCatching { OrtEnvironment.getEnvironment().version }.getOrDefault("x").replace(Regex("[^0-9A-Za-z.]"), "")
     private fun cacheOf(f: File) = File(File(f.parentFile, DIR), "${f.name}.${f.length()}.${f.lastModified()}.v${ver()}.ort")
@@ -45,6 +52,27 @@ object OrtLoad {
 
     /** mk 每次都要返回一个新的 SessionOptions（这里会往里加配置项） */
     fun create(env: OrtEnvironment, f: File, mk: () -> OrtSession.SessionOptions): OrtSession {
+        if (GpuEp.enabled) {
+            val o = mk()
+            if (GpuEp.isGpu(o)) {
+                // .ort 缓存是按 CPU 优化过的图，不能给 WebGPU 用：GPU 会话直接读原 .onnx，不读也不写缓存
+                val t = System.nanoTime()
+                try {
+                    val s = open(o) { env.createSession(f.absolutePath, it) }
+                    L.i("GPU(Vulkan) 加载 ${f.name} 用时 ${(System.nanoTime() - t) / 1_000_000}ms（不用 .ort 缓存）")
+                    return s
+                } catch (e: Throwable) {
+                    if (corrupt(e)) throw IllegalStateException(corruptMsg(f.name), e)
+                    L.e("GPU(Vulkan) 加载 ${f.name} 失败，改用 CPU", e)
+                    return GpuEp.cpuOnly { createCached(env, f, mk) }
+                }
+            }
+            o.close()
+        }
+        return createCached(env, f, mk)
+    }
+
+    private fun createCached(env: OrtEnvironment, f: File, mk: () -> OrtSession.SessionOptions): OrtSession {
         val c = cacheOf(f)
         if (c.isFile && c.length() > 0) {
             val t = System.nanoTime()

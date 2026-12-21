@@ -1153,7 +1153,7 @@ private fun AiAdvanced(vm: MainViewModel, st: UiState) {
     Row(Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(8.dp)).clickable { open = !open }.padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(tr("高级"), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-        val custom = st.aiGate != com.taocrypt.micmask.LiveRvc.GATE_DB || (!mv2 && (st.aiTier != 0 || st.aiFeatTh != 3 || st.aiSynTh != 4 || vm.aiVocoder() != 0 || vm.aiHubNpu() ||
+        val custom = st.aiGate != com.taocrypt.micmask.LiveRvc.GATE_DB || (!mv2 && (st.aiTier != 0 || st.aiFeatTh != 3 || st.aiSynTh != 4 || vm.aiVocoder() != 0 || vm.aiHubNpu() || vm.aiGpu() ||
             vm.indexCap() != com.taocrypt.micmask.IndexConvert.CAP_DEFAULT || vm.aiSchedCustom()))
         if (!open && custom) Text(tr("已自定义  "), fontSize = 13.sp, color = MiuixTheme.colorScheme.primary)
         Text(if (open) tr("收起") else tr("展开"), fontSize = 13.sp, color = Summary)
@@ -1254,6 +1254,7 @@ private fun AiAdvanced(vm: MainViewModel, st: UiState) {
     AdvGroupTitle(tr("推理后端"), tr("声码器、音高和 NPU 加速用什么算，一般保持「自动」"))
     var voc by remember(st.liveBench, vm.aiResetGen.intValue) { mutableIntStateOf(vm.aiVocoder()) }
     var hubNpu by remember(st.liveBench, vm.aiResetGen.intValue) { mutableStateOf(vm.aiHubNpu()) }
+    var gpuVk by remember(st.liveBench, vm.aiResetGen.intValue) { mutableStateOf(vm.aiGpu()) }
     val neonOk = remember { vm.neonVocoderSupported() }
     val npuArch = remember { vm.npuArch() }
     val mtkNpu = remember { vm.mtkNpu() }
@@ -1289,6 +1290,8 @@ private fun AiAdvanced(vm: MainViewModel, st: UiState) {
         else -> tr("加载时各方式都测一次，选最快的")
     }, fontSize = 12.sp, color = Summary, modifier = Modifier.padding(top = 6.dp))
     F0Algo(vm)
+    SwitchPreference(checked = gpuVk, onCheckedChange = { gpuVk = it; vm.setAiGpu(it); vm.commitAiTune() }, title = tr("合成器用 GPU（Vulkan，实验）"),
+        summary = tr("合成器改用手机 GPU 计算（WebGPU / Vulkan），声码器固定走 ORT 整图；需要带 WebGPU 的安装包，没有或出错会自动改用 CPU。不一定比 CPU 快"))
     if (npuArch != null) {
         SwitchPreference(checked = hubNpu, onCheckedChange = { hubNpu = it; vm.setAiHubNpu(it); vm.commitAiTune() }, title = tr("HuBERT / 音高用 NPU"),
             summary = if (!npuHave) tr("还没下载 NPU 组件，先用 CPU")
@@ -1399,6 +1402,7 @@ private fun aiCustomNames(vm: MainViewModel, st: UiState, mv2: Boolean): List<St
     if (!mv2 && st.aiSynTh != 4) add(tr("合成线程"))
     if (!mv2 && vm.aiVocoder() != 0) add(tr("声码器"))
     if (!mv2 && vm.aiHubNpu()) add(tr("HuBERT / 音高用 NPU"))
+    if (!mv2 && vm.aiGpu()) add(tr("合成器用 GPU（Vulkan，实验）"))
     if (!mv2 && vm.indexCap() != com.taocrypt.micmask.IndexConvert.CAP_DEFAULT) add(tr("检索条数上限（导入时）"))
     if (!mv2 && vm.aiSchedCustom()) add(tr("调度诊断"))
     if (vm.aiRms() > 0.01f) add(tr("响度跟随"))

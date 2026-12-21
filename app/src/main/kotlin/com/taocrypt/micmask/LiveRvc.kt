@@ -158,6 +158,8 @@ class LiveRvc(private val open0: (String) -> Any?) {
         /** MeanVC2 高频补全下发值（TX_LIVE_TUNE）的日志名 */
         fun bweModeLabel(m: Int) = when (m) { 0 -> "关"; 1 -> "自动"; 2 -> "LavaSR"; 3 -> "NovaSR"; else -> "未下发（旧版 App）" }
         const val FUSED_NEON_FLAG = 16
+        /** 32 = 合成器用 GPU（Vulkan / WebGPU EP，实验）；打开时声码器固定走 ORT 整图 */
+        const val GPU_FLAG = 32
         val NETG_FILES = ModelStore.LIVE_NETG_ALL
         const val SR = 48000
         const val T = 100                 // 流式窗口帧数（10 ms/帧）
@@ -435,6 +437,8 @@ class LiveRvc(private val open0: (String) -> Any?) {
         // Each graph owns a pool. Leave spinning within Run enabled, but release idle workers after it returns.
         if (adaptiveCpu) addConfigEntry("session.force_spinning_stop", "1")
         affinity.ortWorkers(feature, threads)?.let { addConfigEntry("session.intra_op_thread_affinities", it) }
+        // 合成器（非特征侧）用 GPU：挂 WebGPU EP；CPU 专用的布局优化不适合 GPU 图，降到基础优化
+        if (!feature && gpuWant && GpuEp.apply(this)) setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT)
     }
 
     fun configureTrial(config: RvcProfile) {
@@ -444,7 +448,7 @@ class LiveRvc(private val open0: (String) -> Any?) {
         profile = config
         // Compatibility models use the selected block size when cropping their full-length output.
         tier = when (config.blockMs) { 250 -> 3; 300 -> 1; else -> 2 }
-        setVocoder((if (config.backend == "NEON") 2 else 1) or (if (fusedNeon) FUSED_NEON_FLAG else 0) or (if (f0Want == 1) FCPE_FLAG else 0))
+        setVocoder((if (config.backend == "NEON") 2 else 1) or (if (fusedNeon) FUSED_NEON_FLAG else 0) or (if (f0Want == 1) FCPE_FLAG else 0) or (if (gpuWant) GPU_FLAG else 0))
     }
 
     fun quickTrial(): RvcQuick {
@@ -550,12 +554,15 @@ class LiveRvc(private val open0: (String) -> Any?) {
     /** 本次加载里有拆分声码器通路试跑/准备出错（区别于「测了但不更快」） */
     @Volatile var vocTrialFailed = false
     @Volatile private var fusedNeon = false
+    @Volatile private var gpuWant = false
     fun setVocoder(v: Int): Boolean {
-        val backend = v and 3
+        val gpu = (v and GPU_FLAG) != 0
+        val backend = if (gpu) 1 else v and 3
         val hubNpu = v and 4 != 0
         val fused = rvcCanUseNeon(backend) && (v and FUSED_NEON_FLAG) != 0
-        val changed = backend != vocoder || hubNpu != hubWant || fused != fusedNeon
-        vocoder = backend; hubWant = hubNpu; fusedNeon = fused
+        val changed = backend != vocoder || hubNpu != hubWant || fused != fusedNeon || gpu != gpuWant
+        vocoder = backend; hubWant = hubNpu; fusedNeon = fused; gpuWant = gpu
+        GpuEp.set(gpu)
         // 第 4 位（值 8 = FCPE_FLAG）= 音高用 FCPE。只换音高会话（后台加载、在特征线程上换），不重载 HuBERT / 合成器
         setPitch(v and FCPE_FLAG != 0)
         return changed

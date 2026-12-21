@@ -1841,13 +1841,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         com.taocrypt.micmask.inject.MicInjector.tuneVoc = aiTuneVoc()
         L.i("AI HuBERT NPU → $on")
     }
+    /** 合成器用 GPU（Vulkan / WebGPU EP，实验）；默认关。需要 -PmicmaskWebgpu=true 构建的包才有 WebGPU EP */
+    fun aiGpu(): Boolean = prefs.getBoolean("ai_gpu_vulkan", false)
+    fun setAiGpu(on: Boolean) {
+        if (on == aiGpu()) return
+        prefs.edit().putBoolean("ai_gpu_vulkan", on).apply()
+        com.taocrypt.micmask.inject.MicInjector.tuneVoc = aiTuneVoc()
+        L.i("AI 合成器 GPU(Vulkan) → $on")
+    }
     /** 发给推理引擎的值：声码器 0..3，HuBERT 上 NPU 再加 4，音高用 FCPE（且模型已下载）再加 8（LiveRvc.FCPE_FLAG），
      *  NEON 合并计算（PR #3，实验，默认关）再加 16（LiveRvc.FUSED_NEON_FLAG；PR 原用 8，与 FCPE 冲突，合并时改为 16） */
     fun aiTuneVoc(): Int {
         val vocoder = aiVocoder()
         val fused = aiFusedNeon() && rvcCanUseNeon(vocoder)
         return vocoder or (if (aiHubNpu()) 4 else 0) or (if (aiF0Fcpe() && FcpeStore.ready(ctx)) LiveRvc.FCPE_FLAG else 0) or
-            (if (fused) LiveRvc.FUSED_NEON_FLAG else 0)
+            (if (fused) LiveRvc.FUSED_NEON_FLAG else 0) or (if (aiGpu()) LiveRvc.GPU_FLAG else 0)
     }
     fun aiFusedNeon() = prefs.getBoolean("ai_fused_neon", false)
     fun setAiFusedNeon(on: Boolean) {
@@ -2640,7 +2648,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun resetAiTune(clearAllVoices: Boolean = false) {
         // 全局项
-        setAiTune(0, LiveRvc.GATE_DB, 3, 4); setAiVocoder(0); setAiHubNpu(false); setAiFusedNeon(false)
+        setAiTune(0, LiveRvc.GATE_DB, 3, 4); setAiVocoder(0); setAiHubNpu(false); setAiGpu(false); setAiFusedNeon(false)
         // alpha.31：调度诊断几项回到「自动 + 按平台默认」（清掉键，默认跟着调度路径走）
         prefs.edit().remove("ai_sched").remove("ai_backlog").remove("ai_adpf_tight").remove("ai_npu_grey_neon").apply()
         syncSched()
