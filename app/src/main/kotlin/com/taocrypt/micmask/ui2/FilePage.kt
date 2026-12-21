@@ -62,8 +62,8 @@ import java.io.File
 import kotlin.math.roundToInt
 
 /**
- * 文件变声（句级，原版功能迁移）：选音频或录音 → 整段 RVC 转换（支持音色检索、无声段保护）→ 试听 / 设为待发送。
- * 用的是句级三件套（hubert + rmvpe + net_g），不是实时流式模型。
+ * 文件变声：选音频或录音，按静音分段做 RVC 转换（支持音色检索、无声段保护、变调），然后试听 / 加入音效包 / 送麦。
+ * 默认跟随当前选中的音色（该音色的合成器，文件模式 fp32 或 int8，见 FileVcRunner）；「亚托莉句级」保留为可选项（句级三件套）。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -93,7 +93,30 @@ internal fun FilePage(vm: MainViewModel, st: UiState) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp)) {
         com.taocrypt.micmask.ui2.chrome.ChromeTopSpacer()
-        // ---- 模型 ----
+        // ---- 引擎 ----
+        SmallTitle(tr("变声引擎"))
+        Card(Modifier.fillMaxWidth().padding(Pad2)) {
+            Column(Modifier.padding(16.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(tr("跟随当前音色"), onClick = { vm.setFileUseVoice(true) }, enabled = !st.busy, modifier = Modifier.weight(1f),
+                        colors = if (st.fileUseVoice) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors())
+                    TextButton(tr("亚托莉句级"), onClick = { vm.setFileUseVoice(false) }, enabled = !st.busy, modifier = Modifier.weight(1f),
+                        colors = if (!st.fileUseVoice) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors())
+                }
+                Spacer(Modifier.height(8.dp))
+                if (st.fileUseVoice) {
+                    val info = remember(st.fileFp32, st.resultFile, st.liveVoice, st.liveVoices, st.busy) { vm.fileVoiceInfo() }
+                    Text(info.first?.let { tr("当前音色：{0}", it) } ?: tr("还没有音色"), fontWeight = FontWeight.Medium)
+                    Text(info.second, fontSize = 12.sp, color = Dim)
+                    Text(tr("在变声页切换音色，这里自动跟随；模型在开始变声时加载"), fontSize = 12.sp, color = Dim)
+                } else Text(tr("固定用亚托莉专用的句级合成器，不跟随所选音色"), fontSize = 12.sp, color = Dim)
+            }
+            if (st.fileUseVoice) ArrowPreference(title = tr("释放模型内存"), summary = tr("转换完模型会留在内存里，下次更快；点击释放"),
+                onClick = { vm.unloadEngine() })
+        }
+
+        // ---- 句级模型（只在亚托莉句级时显示） ----
+        if (!st.fileUseVoice) {
         SmallTitle(tr("句级模型"))
         Card(Modifier.fillMaxWidth().padding(Pad2)) {
             st.modelItems.filterNot { it.name in ModelStore.DEFAULT_VOICE_NETG }.forEach { m ->
@@ -122,6 +145,7 @@ internal fun FilePage(vm: MainViewModel, st: UiState) {
                     onClick = { if (st.dlId == null) vm.downloadFileModel() })
             }
             if (st.engineLog.isNotBlank()) Text(st.engineLog, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fontSize = 11.sp, color = Dim)
+        }
         }
         // 推荐位 model_download：句级/基础模型下载中显示在模型卡片下方，下载结束自动收起
         if (st.dlId == "file") BeaconSlotCard("model_download", st.liveOn, Modifier.fillMaxWidth().padding(Pad2).padding(top = 12.dp))
@@ -189,12 +213,24 @@ internal fun FilePage(vm: MainViewModel, st: UiState) {
         SmallTitle(tr("高级参数"))
         Card(Modifier.fillMaxWidth().padding(Pad2)) {
             SwitchPreference(checked = advOpen, onCheckedChange = { advOpen = it }, title = tr("显示高级参数"),
-                summary = tr("说话人 ID / 拼接重叠 / 推理线程，不熟的话保持默认"))
+                summary = tr("精度、分段、推理线程等，不熟的话保持默认"))
             FoldContent(advOpen) {
-                LabeledSlider(tr("说话人 ID"), "${st.sid}", tr("单人模型保持 0"), st.sid.toFloat(), 0f..108f, 107) { vm.setSid(it.roundToInt()) }
-                LabeledSlider(tr("拼接重叠"), tr("{0} 帧", st.overlap), tr("长音频分块拼接的平滑程度"), st.overlap.toFloat(), 0f..256f, 15) { vm.setOverlap(it.roundToInt()) }
+                Column {
+                SwitchPreference(checked = st.fileFp32, onCheckedChange = { vm.setFileFp32(it) }, title = tr("文件模式 fp32"),
+                    summary = tr("跟随音色时用 fp32 合成器，音质更好、更吃内存；低端机可以关掉，关掉后用 int8。也决定导入 .pth 时是否生成 fp32 模型"))
+                SwitchPreference(checked = st.fileNpuF0, onCheckedChange = { vm.setFileNpuF0(it) }, title = tr("音高用 NPU"),
+                    summary = tr("天玑机型可用，和实时变声共用同一张 NPU 音高图；不可用时自动用 CPU"))
+                LabeledSlider(tr("分段长度上限"), tr("{0} 秒", st.fileMaxSec.roundToInt()), tr("长音频在静音处切段，每段不超过这个长度；内存小的手机调短一些"),
+                    st.fileMaxSec, micmask.core.FileSegments.MAX_SEC_MIN..micmask.core.FileSegments.MAX_SEC_MAX, 9) { vm.setFileMaxSec(it) }
+                LabeledSlider(tr("段间重叠"), tr("%.1f 秒").format(st.fileOverlap), tr("相邻两段多算这么长并交叉淡化，接缝更自然"),
+                    st.fileOverlap, micmask.core.FileSegments.OVERLAP_MIN..micmask.core.FileSegments.OVERLAP_MAX, 4) { vm.setFileOverlap(it) }
+                if (!st.fileUseVoice) {
+                    LabeledSlider(tr("说话人 ID"), "${st.sid}", tr("单人模型保持 0"), st.sid.toFloat(), 0f..108f, 107) { vm.setSid(it.roundToInt()) }
+                    LabeledSlider(tr("拼接重叠"), tr("{0} 帧", st.overlap), tr("句级合成器分块拼接的平滑程度"), st.overlap.toFloat(), 0f..256f, 15) { vm.setOverlap(it.roundToInt()) }
+                }
                 LabeledSlider(tr("推理线程"), if (st.threads == 0) tr("自动") else "${st.threads}", tr("本机 {0} 核，0 = 自动；改后需重新加载", Runtime.getRuntime().availableProcessors()),
                     st.threads.toFloat(), 0f..8f, 7) { vm.setThreads(it.roundToInt()) }
+                }
             }
         }
         Text(tr("恢复默认参数"), Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(10.dp))
@@ -205,8 +241,9 @@ internal fun FilePage(vm: MainViewModel, st: UiState) {
         Spacer(Modifier.height(16.dp))
         Card(Modifier.fillMaxWidth().padding(Pad2)) {
             Column(Modifier.padding(16.dp)) {
-                TextButton(when { st.recording -> tr("先停止录音"); st.srcLoading != null -> tr("正在读取音频…"); st.busy -> tr("转换中…"); !st.engineLoaded -> tr("请先加载模型"); st.srcName == null -> tr("请先选择音频或录音"); else -> tr("开始变声") },
-                    onClick = { vm.convert() }, enabled = st.srcName != null && st.engineLoaded && !st.busy && !st.recording,
+                val ready = st.fileUseVoice || st.engineLoaded
+                TextButton(when { st.recording -> tr("先停止录音"); st.srcLoading != null -> tr("正在读取音频…"); st.busy -> tr("转换中…"); !ready -> tr("请先加载模型"); st.srcName == null -> tr("请先选择音频或录音"); else -> tr("开始变声") },
+                    onClick = { vm.convert() }, enabled = st.srcName != null && ready && !st.busy && !st.recording,
                     modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.textButtonColorsPrimary())
                 if (st.busy && st.srcLoading == null) {
                     Spacer(Modifier.height(10.dp))
@@ -224,6 +261,7 @@ internal fun FilePage(vm: MainViewModel, st: UiState) {
             Card(Modifier.fillMaxWidth().padding(Pad2)) {
                 Column(Modifier.padding(16.dp)) {
                     Text(tr("时长 %.1f 秒 · 用时 %.1f 秒").format(st.resultSeconds, st.elapsedMs / 1000.0), fontWeight = FontWeight.Medium)
+                    if (st.fileEngineInfo.isNotEmpty()) Text(st.fileEngineInfo, fontSize = 12.sp, color = Dim)
                     Text(st.resultDisplay ?: rf.name, fontSize = 11.sp, color = Dim)
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

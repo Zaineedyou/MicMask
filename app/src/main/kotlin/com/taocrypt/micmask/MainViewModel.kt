@@ -113,6 +113,19 @@ data class UiState(
     val useIndex: Boolean = true,
     /** 0 = 跟随 ORT 默认线程数（与 PC 基准一致；显式设值会改变 INT8 图的数值，见 VcEngine.load 注释） */
     val threads: Int = 0,
+    // ---- 文件变声（feat/file-vc） ----
+    /** true = 跟随当前音色（默认），false = 亚托莉句级 */
+    val fileUseVoice: Boolean = true,
+    /** 分段长度上限（秒） */
+    val fileMaxSec: Float = micmask.core.FileSegments.MAX_SEC_DEFAULT,
+    /** 段间重叠（秒） */
+    val fileOverlap: Float = micmask.core.FileSegments.OVERLAP_DEFAULT,
+    /** 文件模式 fp32（关 = int8，低端机用；也决定导入 .pth 时是否生成 fp32 文件） */
+    val fileFp32: Boolean = true,
+    /** 音高用 NPU（天玑，复用实时的 NPU 音高图） */
+    val fileNpuF0: Boolean = true,
+    /** 上次转换用的引擎 / 精度（结果卡显示） */
+    val fileEngineInfo: String = "",
 
     // ---------------- QQ 语音代发 ----------------
     /** 总开关：允许在 QQ 录音时自动外放语音 */
@@ -526,6 +539,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             overlap = prefs.getInt("overlap", 64),
             useIndex = prefs.getBoolean("useIndex", true),
             threads = prefs.getInt("threads", 0),
+            fileUseVoice = prefs.getBoolean("file_use_voice", true),
+            fileMaxSec = micmask.core.FileSegments.clampMaxSec(prefs.getFloat("file_max_sec", micmask.core.FileSegments.MAX_SEC_DEFAULT)),
+            fileOverlap = micmask.core.FileSegments.clampOverlap(prefs.getFloat("file_overlap", micmask.core.FileSegments.OVERLAP_DEFAULT)),
+            fileFp32 = prefs.getBoolean(FileVcModels.PREF_FP32, true),
+            fileNpuF0 = prefs.getBoolean(FileVcModels.PREF_NPU_F0, true),
             ttsLang = prefs.getString("ttsLang", "zh") ?: "zh",
             ttsSpeed = prefs.getFloat("ttsSpeed", 1.0f),
             ttsTemperature = prefs.getFloat("ttsTemperature", 1.0f),
@@ -811,7 +829,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 toast = result.fold(
                     { when {
                         idxOk > 0 && pthOk == 0 -> tr("已导入 {0} 个检索索引，在 AI 页「高级」可调检索比例", idxOk) + idxNotes.joinToString("") { "；$it" } + (compatErr?.let { "；" + tr("无法导入：{0}", it) } ?: "")
-                        pthOk > 0 -> (if (idxOk > 0) tr("已从 .pth 生成 {0} 个音色（含检索索引）", pthOk) + idxNotes.joinToString("") { "；$it" } else tr("已从 .pth 生成 {0} 个音色（标准档+省电档）；没带 .index，检索功能不可用", pthOk)) + (compatErr?.let { "；" + tr("无法导入：{0}", it) } ?: "")
+                        pthOk > 0 -> (if (idxOk > 0) tr("已从 .pth 生成 {0} 个音色（含检索索引）", pthOk) + idxNotes.joinToString("") { "；$it" } else tr("已从 .pth 生成 {0} 个音色（标准档+省电档）；没带 .index，检索功能不可用", pthOk)) + fp32ImportNote() + (compatErr?.let { "；" + tr("无法导入：{0}", it) } ?: "")
                         compat > 0 -> tr("已按兼容模式导入 {0} 个音色：录音变声可用，实时较慢只建议高性能机；用 convert_rvc.py 转成流式版会快很多", compat)
                         it > 0 -> tr("已导入 {0} 个模型文件", it)
                         compatErr != null -> tr("无法导入：{0}", compatErr)
@@ -893,10 +911,43 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setUseIndex(v: Boolean) { prefs.edit().putBoolean("useIndex", v).apply(); _state.value = _state.value.copy(useIndex = v) }
     /** 文件变声参数恢复默认（变调/检索/保护/说话人/重叠/线程） */
     fun resetFileParams() {
-        prefs.edit().remove("pitch").remove("indexRate").remove("protect").remove("sid").remove("overlap").remove("useIndex").remove("threads").apply()
-        _state.value = _state.value.copy(pitchShift = 0f, indexRate = 0.3f, protect = 0.33f, sid = 0, overlap = 64, useIndex = true, threads = 0)
+        prefs.edit().remove("pitch").remove("indexRate").remove("protect").remove("sid").remove("overlap").remove("useIndex").remove("threads")
+            .remove("file_max_sec").remove("file_overlap").apply()
+        _state.value = _state.value.copy(pitchShift = 0f, indexRate = 0.3f, protect = 0.33f, sid = 0, overlap = 64, useIndex = true, threads = 0,
+            fileMaxSec = micmask.core.FileSegments.MAX_SEC_DEFAULT, fileOverlap = micmask.core.FileSegments.OVERLAP_DEFAULT)
     }
     fun setThreads(v: Int) { prefs.edit().putInt("threads", v).apply(); _state.value = _state.value.copy(threads = v) }
+    fun setFileUseVoice(v: Boolean) { prefs.edit().putBoolean("file_use_voice", v).apply(); _state.value = _state.value.copy(fileUseVoice = v); L.i("UI 文件变声引擎 → ${if (v) "跟随当前音色" else "亚托莉句级"}") }
+    fun setFileMaxSec(v: Float) { val x = micmask.core.FileSegments.clampMaxSec(Math.round(v).toFloat()); prefs.edit().putFloat("file_max_sec", x).apply(); _state.value = _state.value.copy(fileMaxSec = x) }
+    fun setFileOverlap(v: Float) { val x = micmask.core.FileSegments.clampOverlap(Math.round(v * 10f) / 10f); prefs.edit().putFloat("file_overlap", x).apply(); _state.value = _state.value.copy(fileOverlap = x) }
+    fun setFileFp32(v: Boolean) { prefs.edit().putBoolean(FileVcModels.PREF_FP32, v).apply(); _state.value = _state.value.copy(fileFp32 = v); L.i("UI 文件模式 fp32 → ${if (v) "开" else "关"}") }
+    fun setFileNpuF0(v: Boolean) { prefs.edit().putBoolean(FileVcModels.PREF_NPU_F0, v).apply(); _state.value = _state.value.copy(fileNpuF0 = v); L.i("UI 文件变声音高用 NPU → ${if (v) "开" else "关"}") }
+    /** 导入 .pth 完成提示里的「文件模式 fp32」一句：成功 / 失败（失败不影响导入，文件变声用 int8）；开关关着不写 */
+    private fun fp32ImportNote(): String {
+        val ns = FileVcModels.importNotes.keys.toList().mapNotNull { FileVcModels.importNotes.remove(it) }.filterNot { it.off }
+        if (ns.isEmpty()) return ""
+        val ok = ns.count { it.ok }
+        return "；" + when {
+            ok == ns.size -> tr("文件模式 fp32 模型已生成（{0} MB，多用 {1} 秒）", ns.sumOf { it.bytes } shr 20, "%.1f".format(ns.sumOf { it.ms } / 1000.0))
+            ok == 0 -> tr("文件模式 fp32 模型生成失败（{0}），音色照常可用，文件变声用 int8", ns.first().text)
+            else -> tr("文件模式 fp32 模型 {0} 个成功、{1} 个失败（失败的音色文件变声用 int8）", ok, ns.size - ok)
+        }
+    }
+
+    /** 文件变声页显示用：当前音色名与它的 fp32 文件状态 */
+    fun fileVoiceInfo(): Pair<String?, String> {
+        val v = ModelStore.currentVoice(ctx) ?: return null to tr("还没有音色")
+        val label = ModelStore.voiceLabel(ctx, v)
+        if (ModelStore.isMv2(ctx, v)) return label to tr("声纹音色暂不支持文件变声，会改用亚托莉句级")
+        val st = when {
+            !_state.value.fileFp32 -> tr("用 int8（fp32 已关）")
+            FileVcModels.fp32For(ctx, v) != null -> tr("fp32 模型已就绪")
+            FileVcModels.compatFor(ctx, v) != null && FileVcModels.int8For(ctx, v) == null -> tr("兼容模式模型（fp32）")
+            FileVcModels.backfillFailedBefore(ctx, v) -> tr("没有 fp32 模型，用 int8")
+            else -> tr("首次变声时补生成 fp32 模型")
+        }
+        return label to st
+    }
 
     // ------------------------------------------------ QQ 语音代发
 
@@ -3837,7 +3888,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * 文件名只按 VOICE_RE / INDEX_RE 精确匹配，另外再按关键字兜底排除。
      */
     fun voiceExportFiles(v: String, withBase: Boolean): List<File> {
-        val bad = Regex("(?i)(qnn|htp|\\.ctx\\.|\\.pre\\.onnx$|\\.ort$|\\.so$|\\.part$|libQnn|cdsp)")
+        val bad = Regex("(?i)(qnn|htp|\\.ctx\\.|\\.pre\\.onnx$|\\.ort$|\\.so$|\\.part$|libQnn|cdsp|_file_fp32\\.onnx$)")
         val fs = ModelStore.voiceFiles(ctx, v).filter { it.length() > 1024 && !bad.containsMatchIn(it.name) }
             .distinctBy { it.name }.sortedBy { it.name }
         val base = if (withBase) voiceExportBase(v).names.mapNotNull { ModelStore.locate(ctx, it) } else emptyList()
@@ -4910,7 +4961,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 取消加载：关闭文件变声引擎释放内存（转换中不允许） */
     fun unloadEngine() {
         if (_state.value.busy || _state.value.loadingEngine) { _state.value = _state.value.copy(toast = tr("正在转换，完成后再释放")); return }
-        val e = engine ?: run { _state.value = _state.value.copy(engineLoaded = false); return }
+        if (fileRunner.loaded) { val r = fileRunner; viewModelScope.launch(Dispatchers.Default) { runCatching { r.close() }; System.gc() }; L.i("文件变声音色模型已卸载") }
+        val e = engine ?: run { _state.value = _state.value.copy(engineLoaded = false, toast = tr("已释放模型内存")); return }
         engine = null
         _state.value = _state.value.copy(engineLoaded = false, engineLog = "", toast = tr("已释放模型内存"))
         viewModelScope.launch(Dispatchers.Default) { runCatching { e.close() }.onFailure { L.e("释放模型失败", it) }; System.gc() }
@@ -5094,17 +5146,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /** 文件变声执行器（feat/file-vc）：跟随当前音色 / 亚托莉句级，分段 + 交叉淡化 + 流式写盘 */
+    private val fileRunner by lazy { FileVcRunner(ctx) }
+
     fun convert() {
         val audio = pending16k
         if (audio == null) {
             _state.value = _state.value.copy(error = tr("先选一段音频"))
             return
         }
-        if (!_state.value.engineLoaded) {
-            _state.value = _state.value.copy(error = tr("模型还没加载，先到「模型」页加载"))
+        val s = _state.value
+        if (!s.fileUseVoice && !s.engineLoaded) {
+            _state.value = _state.value.copy(error = tr("亚托莉句级模型还没加载，先在上方「加载模型」"))
             return
         }
-        val s = _state.value
         if (s.busy) return
         _state.value = s.copy(busy = true, stage = tr("准备"), progress = 0f, error = null, resultFile = null, fileVcStarted = true)
         viewModelScope.launch(Dispatchers.Default) {
@@ -5119,27 +5174,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     topK = 8,
                     seed = System.nanoTime(),
                 )
-                val t0 = System.currentTimeMillis()
+                val opts = FileVcRunner.Opts(
+                    useVoice = s.fileUseVoice, pitch = s.pitchShift, indexRate = if (s.useIndex) s.indexRate else 0f, protect = s.protect,
+                    maxSec = s.fileMaxSec, overlapSec = s.fileOverlap, threads = s.threads, fp32 = s.fileFp32, npuF0 = s.fileNpuF0, sentenceCfg = cfg,
+                )
                 fileCancel = false
                 FileVcService.start(ctx, s.srcName ?: "", { fileCancel = true; FileVcService.update(ctx, tr("正在取消…"), -1f) })
-                val out = try { convertSegmented(audio, cfg) } finally { FileVcService.stop(ctx) }
-                val ms = System.currentTimeMillis() - t0
-                val stamp = SimpleDateFormat("MMdd_HHmmss", Locale.US).format(Date())
-                val base = (s.srcName ?: "audio").substringBeforeLast('.') + "_micmask_$stamp"
-                val saved = AudioIo.saveWav(ctx, out, 40000, base)
+                val r = try {
+                    fileRunner.run(audio, s.srcName ?: "audio", opts, { engine?.takeIf { it.loaded } },
+                        { stage, p -> _state.value = _state.value.copy(stage = stage, progress = p); FileVcService.update(ctx, stage, p) },
+                        { fileCancel })
+                } catch (c: FileVcRunner.Cancelled) { throw FileVcCancelled() } finally { FileVcService.stop(ctx) }
                 AudioIo.pruneOutputs(ctx, MAX_RESULTS).let { if (it > 0) L.i("结果历史超过 $MAX_RESULTS 条，删掉最旧的 $it 条（App 内副本）") }
                 val srcSec = audio.size / 16000f
+                val ms = r.ms
                 BeaconHub.event("file_vc", mapOf("sec" to srcSec.toInt(), "ms" to ms))
-                L.i("完成：输出 ${out.size} 点 @40k，文件 ${saved.file.absolutePath}，耗时 ${ms}ms，RTF=${"%.3f".format(ms / 1000.0 / srcSec)}")
+                L.i("完成：输出 %.1f 秒 @%d，文件 %s，耗时 %dms，RTF=%.3f".format(r.seconds, r.sampleRate, r.file.absolutePath, ms, ms / 1000.0 / srcSec))
+                val info = r.engine + " · " + r.precision + if (r.segments > 1) " · " + tr("{0} 段", r.segments) else ""
                 _state.value = _state.value.copy(
                     busy = false, stage = "", progress = 1f,
-                    resultFile = saved.file,
-                    resultDisplay = saved.displayPath,
-                    resultSeconds = out.size / 40000f,
+                    resultFile = r.file,
+                    resultDisplay = r.display,
+                    resultSeconds = r.seconds,
                     elapsedMs = ms,
-                    toast = tr("转换完成（%.2f 秒音频用了 %.1f 秒，RTF=%.2f）").format(
-                        srcSec, ms / 1000.0, ms / 1000.0 / srcSec
-                    ),
+                    fileEngineInfo = info,
+                    toast = tr("转换完成（%.2f 秒音频用了 %.1f 秒，RTF=%.2f）").format(srcSec, ms / 1000.0, ms / 1000.0 / srcSec) +
+                        (r.notice?.let { "；$it" } ?: ""),
                 )
             } catch (t: FileVcCancelled) {
                 L.i("文件变声已取消")
@@ -5157,58 +5217,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private class FileVcCancelled : RuntimeException("cancelled")
     @Volatile private var fileCancel = false
     fun cancelFileVc() { if (_state.value.busy && _state.value.fileVcStarted) { fileCancel = true; _state.value = _state.value.copy(stage = tr("正在取消…")) } }
-
-    /**
-     * 长音频分段（借鉴 RVC WebUI / mobile-rvc）：约每 30 s 在前后 5 s 内找最安静的 10 ms 处下刀，
-     * 每段两边各带 0.5 s 上下文推理，输出再按比例裁掉上下文后拼接。内存只随单段增长，进度可分段显示、可中途取消。
-     */
-    private fun convertSegmented(audio: FloatArray, cfg: RvcConfig): FloatArray {
-        val sr = 16000
-        val cuts = quietCuts(audio, sr)
-        val bounds = listOf(0) + cuts + listOf(audio.size)
-        val n = bounds.size - 1
-        if (n > 1) L.i("文件变声分 $n 段，切点(s)=${cuts.joinToString { "%.1f".format(it / sr.toFloat()) }}")
-        val pad = sr / 2
-        val parts = ArrayList<FloatArray>(n)
-        for (k in 0 until n) {
-            if (fileCancel) throw FileVcCancelled()
-            val a = bounds[k]; val b = bounds[k + 1]
-            val a0 = maxOf(0, a - pad); val b1 = minOf(audio.size, b + pad)
-            val seg = audio.copyOfRange(a0, b1)
-            val label = if (n > 1) tr("第 {0}/{1} 段", k + 1, n) + " · " else ""
-            val out = engine!!.convert(seg, cfg) { stage, pct ->
-                if (fileCancel) throw FileVcCancelled()
-                val p = (k + pct) / n
-                _state.value = _state.value.copy(stage = label + stage, progress = p)
-                FileVcService.update(ctx, label + stage, p)
-            }
-            val ratio = out.size.toDouble() / seg.size
-            val s0 = ((a - a0) * ratio).toInt().coerceIn(0, out.size)
-            val e0 = (out.size - ((b1 - b) * ratio).toInt()).coerceIn(s0, out.size)
-            parts += out.copyOfRange(s0, e0)
-        }
-        if (parts.size == 1) return parts[0]
-        val total = FloatArray(parts.sumOf { it.size }); var o = 0
-        for (pt in parts) { System.arraycopy(pt, 0, total, o, pt.size); o += pt.size }
-        return total
-    }
-
-    /** 在每个约 30 s 处的 ±5 s 内找 20 ms 窗口绝对值和最小的位置（10 ms 步进） */
-    private fun quietCuts(a: FloatArray, sr: Int, segSec: Int = 30, querySec: Int = 5): List<Int> {
-        val seg = segSec * sr; val q = querySec * sr
-        if (a.size <= seg + q) return emptyList()
-        val pre = DoubleArray(a.size + 1); for (i in a.indices) pre[i + 1] = pre[i] + kotlin.math.abs(a[i])
-        val half = sr / 100; val step = sr / 100
-        val cuts = ArrayList<Int>(); var last = 0; var pos = seg
-        while (pos < a.size - q) {
-            val lo = maxOf(pos - q, last + 5 * sr, half); val hi = minOf(pos + q, a.size - sr, a.size - half)
-            if (lo >= hi) break
-            var best = lo; var bv = Double.MAX_VALUE; var i = lo
-            while (i <= hi) { val v = pre[i + half] - pre[i - half]; if (v < bv) { bv = v; best = i }; i += step }
-            cuts += best; last = best; pos = best + seg
-        }
-        return cuts
-    }
 
     // ---------------------------------------------------------------- 结果历史 / 导出
 
@@ -5586,6 +5594,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         recorder.release()
         engine?.close()
         engine = null
+        runCatching { fileRunner.close() }
     }
 
     @Suppress("unused")

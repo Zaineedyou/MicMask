@@ -263,6 +263,68 @@ object AudioIo {
         return SaveResult(f, display, uri)
     }
 
+    /**
+     * 文件变声（feat/file-vc）：把逐段写好的临时 f32 文件（小端，[n] 个样本）流式转成 16 bit WAV，峰值归一化到 0.95（[maxAbs] 为写入时统计的峰值），
+     * 存进 output/ 并复制一份到「音乐/MicMask」。全程按 64 KB 分块，不把整段结果放进内存。
+     */
+    fun saveWavFromF32(ctx: Context, f32: File, n: Long, sampleRate: Int, baseName: String, maxAbs: Float): SaveResult {
+        val fileName = "$baseName.wav"
+        val dir = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "output").also { it.mkdirs() }
+        val f = File(dir, fileName)
+        val gain = 0.95f / maxOf(maxAbs, 1e-9f)
+        val dataLen = n * 2
+        require(dataLen + 36 <= 0xFFFFFFFFL) { "结果太长，超出 WAV 上限" }
+        java.io.BufferedOutputStream(f.outputStream(), 1 shl 18).use { o ->
+            val h = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+            h.put("RIFF".toByteArray(Charsets.US_ASCII)); h.putInt((36 + dataLen).toInt())
+            h.put("WAVE".toByteArray(Charsets.US_ASCII))
+            h.put("fmt ".toByteArray(Charsets.US_ASCII)); h.putInt(16)
+            h.putShort(1); h.putShort(1)
+            h.putInt(sampleRate); h.putInt(sampleRate * 2)
+            h.putShort(2); h.putShort(16)
+            h.put("data".toByteArray(Charsets.US_ASCII)); h.putInt(dataLen.toInt())
+            o.write(h.array())
+            java.io.BufferedInputStream(f32.inputStream(), 1 shl 18).use { i ->
+                val inb = ByteArray(1 shl 16); val outb = ByteBuffer.allocate(1 shl 15).order(ByteOrder.LITTLE_ENDIAN)
+                var left = n
+                while (left > 0) {
+                    val want = (minOf(left, (inb.size / 4).toLong()) * 4).toInt()
+                    var got = 0
+                    while (got < want) { val r = i.read(inb, got, want - got); if (r < 0) break; got += r }
+                    if (got <= 0) break
+                    val fb = ByteBuffer.wrap(inb, 0, got).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+                    outb.clear()
+                    while (fb.hasRemaining()) { val v = (fb.get() * gain).coerceIn(-1f, 1f); outb.putShort((v * 32767f).toInt().toShort()) }
+                    o.write(outb.array(), 0, outb.position())
+                    left -= got / 4
+                    if (got < want) break
+                }
+                // 临时文件比预期短（理论上不会）：补静音，保证头里的长度对得上
+                while (left > 0) { val k = minOf(left, 16384L).toInt(); o.write(ByteArray(k * 2)); left -= k }
+            }
+        }
+        var uri: Uri? = null
+        var display = f.absolutePath
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                val values = ContentValues().apply {
+                    put(MediaStore.Audio.Media.DISPLAY_NAME, fileName)
+                    put(MediaStore.Audio.Media.MIME_TYPE, "audio/wav")
+                    put(MediaStore.Audio.Media.RELATIVE_PATH, Environment.DIRECTORY_MUSIC + "/MicMask")
+                    put(MediaStore.Audio.Media.IS_MUSIC, 1)
+                }
+                val u = ctx.contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
+                if (u != null) {
+                    ctx.contentResolver.openOutputStream(u)?.use { os -> f.inputStream().use { it.copyTo(os, 1 shl 16) } }
+                    uri = u
+                    display = tr("音乐/MicMask/{0}", fileName)
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return SaveResult(f, display, uri)
+    }
+
     private fun buildWav(samples: FloatArray, sampleRate: Int, peak: Float): ByteArray {
         var maxAbs = 1e-9f
         for (s in samples) if (abs(s) > maxAbs) maxAbs = abs(s)

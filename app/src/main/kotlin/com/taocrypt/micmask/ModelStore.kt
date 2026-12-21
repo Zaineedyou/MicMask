@@ -94,7 +94,7 @@ object ModelStore {
     fun voiceLabel(v: String) = if (v == DEFAULT_VOICE) tr("默认音色") else v
     /** 该音色只有兼容模式模型（w-okada 导出，没转流式版） */
     fun isCompatOnly(ctx: Context, v: String): Boolean {
-        val fs = voiceFiles(ctx, v).map { it.name }.filter { it.endsWith(".onnx") }
+        val fs = voiceFiles(ctx, v).map { it.name }.filter { it.endsWith(".onnx") && !FileVcModels.FILE_RE.matches(it) }
         return fs.isNotEmpty() && fs.all { it.endsWith("_stream_compat.onnx") }
     }
 
@@ -127,7 +127,7 @@ object ModelStore {
     }
     /** 某音色的全部文件（两个目录） */
     fun voiceFiles(ctx: Context, v: String): List<File> = candidateDirs(ctx).flatMap { d ->
-        d.listFiles()?.filter { it.isFile && (VOICE_RE.matchEntire(it.name) ?: INDEX_RE.matchEntire(it.name) ?: MV2_RE.matchEntire(it.name))?.groupValues?.get(1) == v } ?: emptyList()
+        d.listFiles()?.filter { it.isFile && (VOICE_RE.matchEntire(it.name) ?: INDEX_RE.matchEntire(it.name) ?: MV2_RE.matchEntire(it.name) ?: FileVcModels.FILE_RE.matchEntire(it.name))?.groupValues?.get(1) == v } ?: emptyList()
     }.let { fs -> staleExternal(ctx).let { st -> if (st.isEmpty()) fs else fs.filterNot { it.parentFile == externalDir(ctx) && it.name in st } } }
     fun hasIndex(ctx: Context, v: String) = locate(ctx, voiceFile(v, LIVE_INDEX)) != null
     fun voiceSize(ctx: Context, v: String): Long = voiceFiles(ctx, v).sumOf { it.length() }
