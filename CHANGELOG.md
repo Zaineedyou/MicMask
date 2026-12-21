@@ -4,6 +4,10 @@
 格式：每个版本一个 `## [版本号] - YYYY-MM-DD` 小节，版本号与 `app/build.gradle.kts` 的 `versionName` 一致，标签为 `v版本号`。
 强制更新：在小节中单独写一行 `最低支持版本: x`，低于该版本的应用必须更新（该行不会出现在发布说明中）。
 
+## [2.1.4-alpha.16] - 2026-12-21
+
+Versi uji. Menambahkan opsi eksperimental untuk menjalankan sintesis suara melalui GPU menggunakan WebGPU/Vulkan. Opsi ini nonaktif secara default dan memerlukan build yang menyertakan WebGPU Execution Provider. Jika provider tidak tersedia atau gagal dijalankan, aplikasi otomatis kembali menggunakan CPU. Kinerja GPU dapat berbeda-beda pada tiap perangkat.
+
 ## [2.1.4-alpha.15] - 2026-12-20
 
 测试版。在 alpha.14 基础上：移植 PR #18、#20（骁龙换轨时续写 PCM、耳返保留没写进的余样，感谢 @zugsj666）；设置新增耳返音量滑块；音效包 / 本地音频音量改为 1% 一档并可直接输入；通话接管等待改为取较大值（QQ 等目标刚录过音时至少等 8 秒）；纯静音误报收紧，提示文案去掉「被占用」；MT8799 归入天玑 9400+；「NEON 合并计算」「首句缓冲保护」去掉「（实验）」。新增 MeanVC2「高频补全」：默认关闭，在 AI 变声页「高级 → 实验功能」里（只在选中声纹音色时显示），所需模型在打开时按需从 CNB 模型仓库下载。模块仍为构建 5（module.prop 版本字串同步为本版），无需重刷。本版改动**均未真机验证**，请带日志反馈。
