@@ -8,6 +8,7 @@ import android.content.Context
 import micmask.core.FaissIvfIndex
 import micmask.core.FileSegments
 import micmask.core.FileVcMem
+import micmask.core.FileVcOrt
 import micmask.core.Mel
 import micmask.core.Rmvpe
 import micmask.core.RvcConfig
@@ -58,22 +59,32 @@ internal class FileVcRunner(private val ctx: Context) : java.io.Closeable {
 
     // ---------------------------------------------------------------- 内存采样
 
-    private class MemPeak {
-        var nativeMb = 0L; var javaMb = 0L
+    /**
+     * 原生堆 / Java 堆峰值：进度回调时采一次，另有后台线程每 100 ms 采一次（只读 mallinfo，开销很小）。
+     * [beforeMb] = 本次开始前的原生堆，A/B 对比看「原生堆峰值 − 开始前原生堆」。
+     */
+    private class MemPeak : java.io.Closeable {
+        val beforeMb: Long = heapMb()
+        @Volatile var nativeMb: Long = beforeMb; @Volatile var javaMb: Long = 0L
+        @Volatile private var on = true
+        private val th = Thread({ while (on) { sample(); try { Thread.sleep(100) } catch (_: InterruptedException) { break } } }, "filevc-mem")
+            .also { it.isDaemon = true; it.start() }
         fun sample() {
-            nativeMb = maxOf(nativeMb, android.os.Debug.getNativeHeapAllocatedSize() shr 20)
+            nativeMb = maxOf(nativeMb, heapMb())
             val r = Runtime.getRuntime(); javaMb = maxOf(javaMb, (r.totalMemory() - r.freeMemory()) shr 20)
         }
+        override fun close() { on = false; th.interrupt() }
+        companion object { fun heapMb(): Long = android.os.Debug.getNativeHeapAllocatedSize() shr 20 }
     }
 
-    /** /proc/self/status 的 VmHWM（进程常驻内存峰值，MB）；读不到返回 -1 */
+    /**
+     * /proc/self/status 的 VmHWM（进程常驻内存峰值，MB）；读不到返回 -1。
+     * 这是进程启动以来的峰值（含之前的实时变声、上一次转换），不是本次的：vivo 等机型写 /proc/self/clear_refs 清零会被拒，所以不再尝试清零。
+     */
     private fun vmHwmMb(): Long = runCatching {
         File("/proc/self/status").readLines().firstOrNull { it.startsWith("VmHWM:") }
             ?.split(Regex("\\s+"))?.getOrNull(1)?.toLong()?.let { it shr 10 } ?: -1L
     }.getOrDefault(-1L)
-
-    /** 把 VmHWM 清零成当前常驻值（写 /proc/self/clear_refs = 5）；成功返回 true，峰值就是本次运行的 */
-    private fun resetHwm(): Boolean = runCatching { File("/proc/self/clear_refs").writeText("5"); true }.getOrDefault(false)
 
     private fun availBytes(): Pair<Long, Boolean> = runCatching {
         val am = ctx.getSystemService(ActivityManager::class.java)
@@ -85,8 +96,12 @@ internal class FileVcRunner(private val ctx: Context) : java.io.Closeable {
 
     fun run(audio: FloatArray, srcName: String, o: Opts, sentence: () -> VcEngine?, stage: (String, Float) -> Unit, cancelled: () -> Boolean): Out {
         val t0 = System.currentTimeMillis()
-        val hwmReset = resetHwm()
-        val mem = MemPeak().also { it.sample() }
+        val mem = MemPeak()
+        try { return runInner(audio, srcName, o, sentence, stage, cancelled, t0, mem) } finally { mem.close() }
+    }
+
+    private fun runInner(audio: FloatArray, srcName: String, o: Opts, sentence: () -> VcEngine?, stage: (String, Float) -> Unit, cancelled: () -> Boolean,
+                         t0: Long, mem: MemPeak): Out {
         val voice = ModelStore.currentVoice(ctx)
         var notice: String? = null
         var useVoice = o.useVoice && voice != null
@@ -126,6 +141,8 @@ internal class FileVcRunner(private val ctx: Context) : java.io.Closeable {
             }
         } else {
             precision = "int8"; engineLabel = tr("亚托莉句级")
+            // 句级时不留着音色引擎（三个会话 + 权重），换回跟随音色时再加载（约 1–2 s）
+            if (eng != null) { L.i("文件变声：改用亚托莉句级，先释放音色引擎（原生堆 ${MemPeak.heapMb()}MB）"); close() }
             sent = sentence() ?: throw IllegalStateException(tr("亚托莉句级模型还没加载，先在上方「加载模型」"))
         }
         mem.sample()
@@ -195,10 +212,12 @@ internal class FileVcRunner(private val ctx: Context) : java.io.Closeable {
             val ms = System.currentTimeMillis() - t0
             mem.sample()
             val hwm = vmHwmMb()
+            val endMb = MemPeak.heapMb()
             val srcSec = audio.size / 16000f
             L.i("FILEVC_DONE 引擎=${if (useVoice) "voice:$voice" else "sentence:atri"} 精度=$precision 段数=${segs.size} 每段耗时(ms)=${segMs.joinToString(",")} " +
                 "总耗时=${ms}ms 输入=${"%.1f".format(srcSec)}s RTF=${"%.3f".format(ms / 1000.0 / srcSec)} " +
-                "峰值内存 VmHWM=${hwm}MB${if (hwmReset) "(本次)" else "(进程启动以来)"} 原生堆峰值=${mem.nativeMb}MB Java堆峰值=${mem.javaMb}MB " +
+                "本次开始前原生堆=${mem.beforeMb}MB 原生堆峰值=${mem.nativeMb}MB 本次原生堆增量=${mem.nativeMb - mem.beforeMb}MB 结束后原生堆=${endMb}MB Java堆峰值=${mem.javaMb}MB " +
+                "进程峰值VmHWM(启动以来)=${hwm}MB " +
                 "回退=${fallback?.let { "int8（$it）" } ?: "无"} 输出=${saved.file.name}")
             return Out(saved.file, saved.displayPath, totalOut.toFloat() / outSr, ms, outSr, engineLabel, precision, segs.size, fallback, notice)
         } finally { tmp.delete() }
@@ -217,10 +236,15 @@ internal class FileVcRunner(private val ctx: Context) : java.io.Closeable {
         if (!o.fp32) return Pick(i8, "int8", false, null, null)
         var f32 = FileVcModels.fp32For(ctx, v)
         var notice: String? = null
-        if (f32 == null && !FileVcModels.backfillFailedBefore(ctx, v)) {
+        if (f32 == null && FileVcModels.backfillFailedBefore(ctx, v)) {
+            L.i("文件变声：音色 $v 之前补生成 fp32 失败过（int8 模型 ${FileVcModels.int8For(ctx, v)?.name} 没变），这次不再尝试，用 int8")
+        } else if (f32 == null) {
             val n = FileVcModels.backfill(ctx, v) { s -> stage(s, 0f) }
             if (n.ok) { f32 = FileVcModels.fp32For(ctx, v); notice = tr("已为此音色补生成 fp32 模型（{0} MB，用时 {1} 秒）", n.bytes shr 20, "%.1f".format(n.ms / 1000.0)) }
-            else { FileVcModels.markBackfillFailed(ctx, v); notice = tr("此音色没有 fp32 模型（{0}），用 int8", n.text) }
+            else {
+                FileVcModels.markBackfillFailed(ctx, v); notice = tr("此音色没有 fp32 模型（{0}），用 int8", n.text)
+                L.i("文件变声：音色 $v 补生成 fp32 未成功（${n.text}），已记下，同一份 int8 模型下次不再尝试")
+            }
         }
         val (avail, lowRam) = availBytes()
         val why = FileVcMem.decide(true, f32 != null, lowRam, f32?.length() ?: 0, avail, FileSegments.clampMaxSec(o.maxSec) + 2 * FileSegments.clampOverlap(o.overlapSec) + 2, 768, 48000)
@@ -238,6 +262,8 @@ internal class FileVcRunner(private val ctx: Context) : java.io.Closeable {
         setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
         if (threads > 0) setIntraOpNumThreads(threads)
         setInterOpNumThreads(1)
+        // 关内存池 / 内存规划：中间内存每次 run 完就还，不在会话里越攒越多（见 FileVcOrt）
+        FileVcOrt.applyFileMode(this)
     }
 
     private fun ensureVoice(v: String, synthF: File, o: Opts) {

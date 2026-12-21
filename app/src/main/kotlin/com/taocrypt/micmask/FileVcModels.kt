@@ -111,7 +111,10 @@ object FileVcModels {
             // 模板与 qdq 对应：qdq 文件开头就是模板原样字节
             val cands = listOf("L55" to ModelStore.voiceFile(v, "micmask_stream_b50_qdq.onnx"), "L35" to ModelStore.voiceFile(v, ModelStore.LIVE_NETG))
                 .mapNotNull { (l, n) -> ModelStore.locate(ctx, n)?.let { l to it } }
-            if (cands.isEmpty()) return GenNote(false, tr("此音色没有可反推的 int8 模型"))
+            if (cands.isEmpty()) {
+                L.i("文件变声：音色 $v 补生成 fp32 跳过：没有可反推的 int8 模型（省电档 / 标准档 QDQ 都不在）")
+                return GenNote(false, tr("此音色没有可反推的 int8 模型"))
+            }
             val names = HashSet<String>()
             ctx.assets.open("pthkit.zip").use { a -> ZipInputStream(a.buffered()).use { z ->
                 while (true) { val e = z.nextEntry ?: break
@@ -130,6 +133,7 @@ object FileVcModels {
                 L.i("文件变声：音色 $v 补生成 fp32（反推自 ${q.name}，模板 $base）${(f?.length() ?: 0) shr 20}MB，用时 ${ms}ms")
                 return note.copy(bytes = f?.length() ?: 0)
             }
+            L.i("文件变声：音色 $v 补生成 fp32 跳过：${cands.joinToString("、") { it.second.name }} 与内置模板都对不上（不是手机导入 .pth 生成的，如官方在电脑上转的音色），用时 ${System.currentTimeMillis() - t0}ms")
             return GenNote(false, tr("此音色不是手机导入 .pth 生成的，无法补生成"))
         } catch (t: Throwable) {
             L.e("文件变声：音色 $v 补生成 fp32 失败", t)

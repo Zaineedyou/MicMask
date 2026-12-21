@@ -58,6 +58,8 @@ class VcEngine(private val modelDirs: List<File>) {
                 setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
                 if (threads > 0) setIntraOpNumThreads(threads)
                 setInterOpNumThreads(1)
+                // 离线转换：关 CPU 内存池与内存规划，中间内存每次 run 完就还（以前 4 块并发 + 不同长度输入让原生堆一次比一次高，见 FileVcOrt）
+                micmask.core.FileVcOrt.applyFileMode(this)
                 // 可选执行提供器：XNNPACK 对 ARM 的量化卷积优化好；NNAPI 可把算子丢给 NPU/GPU
                 when (epName) {
                     "xnnpack" -> try {
@@ -84,7 +86,7 @@ class VcEngine(private val modelDirs: List<File>) {
         val opts = newOpts(profile = false)
         // net_g 的 profiling 单独开一个 session（否则三个 session 会争抢同一份 profile 文件）
         val netGOpts = if (profileDir != null) newOpts(profile = true) else opts
-        L.i("session options: intraOp=${if (threads > 0) threads.toString() else "default(auto)"} interOp=1 ep=$epName profile=${profileDir != null}")
+        L.i("session options: intraOp=${if (threads > 0) threads.toString() else "default(auto)"} interOp=1 ep=$epName profile=${profileDir != null} arena=off")
 
         val t0 = System.currentTimeMillis()
 
