@@ -1,8 +1,8 @@
 # MicMask
 
-**安卓端真正的原生实时 AI 变声软件**
+**Pengubah suara AI real-time native untuk Android**
 
-中文 | [English](README.en.md)
+Bahasa Indonesia | [English](README.en.md)
 
 ![MicMask](docs/screenshots/banner.png)
 
@@ -10,156 +10,156 @@
 [![License](https://img.shields.io/github/license/Taocrypt/MicMask)](LICENSE)
 [![Stars](https://img.shields.io/github/stars/Taocrypt/MicMask?style=flat)](https://github.com/Taocrypt/MicMask/stargazers)
 
-MicMask 在手机本地把你的声音实时转换成另一个音色，并直接送进 QQ、微信、游戏等应用的麦克风。对方听到的，就是变声后的声音。
+MicMask mengubah suara Anda menjadi suara lain secara real-time langsung di ponsel, lalu menyalurkannya ke mikrofon aplikasi seperti QQ, WeChat, dan game. Orang lain akan mendengar suara yang sudah diubah.
 
-## 为什么选 MicMask
+## Mengapa memilih MicMask
 
-- **无需 Root**：借助 [Shizuku](https://shizuku.rikka.app/) 以 shell 身份注入麦克风，普通手机即可使用。
-- **不用虚拟机、不用双开容器**：目标应用正常安装、正常打开，不需要把软件装进虚拟机或分身容器里。
-- **真·本地 AI 实时推理**：基于 RVC 音色转换，ONNX Runtime 在手机 CPU 上运行，录音全程不上传。
-- **低延迟**：端到端约 300 ms（骁龙 8 Gen 3 标准档实测）。
-- **开源免费**：GPL-3.0 协议，无订阅、无内购。
+- **Tidak perlu root**: menggunakan [Shizuku](https://shizuku.rikka.app/) untuk mengakses mikrofon sebagai pengguna shell, sehingga dapat digunakan di ponsel biasa.
+- **Tanpa mesin virtual atau aplikasi kloning**: aplikasi tujuan dipasang dan dibuka seperti biasa. Anda tidak perlu menjalankannya di mesin virtual atau ruang aplikasi ganda.
+- **Pemrosesan AI lokal**: konversi suara RVC dijalankan di CPU ponsel melalui ONNX Runtime. Rekaman tidak pernah diunggah.
+- **Latensi rendah**: sekitar 300 ms dari ujung ke ujung, berdasarkan pengujian pada Snapdragon 8 Gen 3 dengan mode Standar.
+- **Gratis dan sumber terbuka**: berlisensi GPL-3.0, tanpa langganan atau pembelian dalam aplikasi.
 
-## 功能
+## Fitur
 
-- **AI 实时变声**：标准 0.3 秒 / 省电 0.5 秒两档，自动测速选档、跟不上时自动降档；半音偏移、检索比例（index）、静音门限、线程数、推理绑大核等可调；变声中可直接切换音色
-- **推理加速（2.1 测试版起）**：声码器可选 ORT / NEON fp16 / 骁龙 NPU，HuBERT 可选上 NPU；NPU 运行库首次使用时经你同意后从官方 Maven 源下载，不随安装包分发
-- **一键性能测试**：实测本机后自动采用最快的声码器、HuBERT 后端和特征 / 合成线程数
-- **音色微调（实验）**：响度跟随（音量起伏跟原声走）、共振峰偏移（音高不变改厚薄）、相位锁定（减轻块边界的轻微嗒嗒声）
-- **导入音色**：社区模型仓库一键下载；手机直接导入 RVC `.pth` + `.index`（本机转换与量化）；兼容 w-okada 导出的 ONNX
-- **生效范围**：自动识别任何正在录音的应用，或手动指定目标应用
-- **普通变声**：低延迟升降调 + 音色效果，内置男变女、萝莉、御姐、大叔、机器人等预设，自定义预设可用分享码分享
-- **虚拟声卡**：场景预设、空间、动态、均衡等效果
-- **音效包送麦**：内置 CC0 音效，支持 `.mim3` 音效包的制作、导入与分享
-- **文件变声**：整段音频高质量转换，长音频自动分段，可导出或直接送麦
-- **文字转语音**：基于 GPT-SoVITS 的本地中文语音合成
-- **悬浮窗**：在游戏或聊天界面里切换模式、预设，查看性能
-- **普通模式**：没有 Shizuku 时回退为扬声器外放的录播变声
-- **应用内更新**：从 GitHub Releases 更新，国内可自动选择下载镜像
-- **使用教程**：App 内「设置 → 其他 → 使用教程」，联网自动获取最新版
+- **Pengubah suara AI real-time**: tersedia mode Standar 0,3 detik dan Hemat daya 0,5 detik. Aplikasi memilih mode berdasarkan pengujian kinerja dan otomatis beralih ke mode lebih ringan jika ponsel tidak mampu mengimbanginya. Anda dapat mengatur pergeseran nada, rasio indeks, ambang senyap, jumlah thread, penggunaan inti CPU besar, dan parameter lainnya. Suara dapat diganti saat fitur berjalan.
+- **Akselerasi inferensi (sejak beta 2.1)**: backend vocoder dapat menggunakan ORT, NEON fp16, atau NPU Snapdragon. HuBERT juga dapat dijalankan di NPU. Saat pertama kali digunakan, runtime NPU diunduh dari repositori Maven resmi setelah Anda menyetujuinya. Runtime tidak disertakan dalam APK.
+- **Uji kinerja sekali ketuk**: mengukur ponsel dan memilih vocoder, backend HuBERT, serta jumlah thread fitur dan sintesis yang paling cepat.
+- **Penyesuaian suara (eksperimental)**: volume mengikuti dinamika suara asli, formant mengubah kesan tebal atau tipis tanpa mengubah nada, dan penguncian fase mengurangi bunyi klik halus di batas blok audio.
+- **Impor suara**: unduh dengan sekali ketuk dari repositori model komunitas. Anda juga dapat mengimpor berkas RVC `.pth` dan `.index` langsung di ponsel untuk dikonversi dan dikuantisasi, serta menggunakan ONNX hasil ekspor w-okada.
+- **Cakupan aplikasi**: aplikasi otomatis mendeteksi aplikasi yang sedang merekam atau Anda dapat menentukan aplikasi tujuan secara manual.
+- **Pengubah suara biasa**: ubah nada dengan latensi rendah dan gunakan efek suara. Tersedia preset seperti suara pria menjadi wanita, suara anak perempuan, wanita dewasa, pria dewasa, dan robot. Preset buatan sendiri dapat dibagikan dengan kode.
+- **Kartu suara virtual**: preset suasana, ruang, dinamika, equalizer, dan efek lainnya.
+- **Efek suara ke mikrofon**: efek suara CC0 tersedia di dalam aplikasi. Anda dapat membuat, mengimpor, dan membagikan paket suara `.mim3`.
+- **Pengubah suara dari berkas**: konversi seluruh audio dengan kualitas tinggi. Audio panjang dibagi otomatis dan hasilnya dapat diekspor atau langsung dikirim ke mikrofon.
+- **Teks ke ucapan**: sintesis suara Mandarin secara lokal dengan GPT-SoVITS.
+- **Jendela mengambang**: ganti mode dan preset serta lihat kinerja saat bermain game atau mengobrol.
+- **Mode biasa**: jika Shizuku tidak tersedia, aplikasi menggunakan metode rekam dan putar melalui speaker.
+- **Pembaruan dalam aplikasi**: perbarui dari GitHub Releases. Tautan unduhan alternatif di Tiongkok daratan dipilih secara otomatis.
+- **Panduan penggunaan**: buka **Setelan → Lainnya → Panduan penggunaan** di aplikasi. Panduan terbaru diambil melalui internet.
 
-## 截图
+## Tangkapan layar
 
 <p align="center">
 <img src="docs/screenshots/store/01.png" width="30%"> <img src="docs/screenshots/store/02.png" width="30%"> <img src="docs/screenshots/store/03.png" width="30%">
 <img src="docs/screenshots/store/04.png" width="30%"> <img src="docs/screenshots/store/05.png" width="30%"> <img src="docs/screenshots/store/06.png" width="30%">
 </p>
 
-宣传图由 [NimoteShot](https://github.com/mobiledevloperlab/nimoteshot) 基于实机截图（`docs/screenshots/01–06.png`）生成。
+Gambar promosi dibuat dengan [NimoteShot](https://github.com/mobiledevloperlab/nimoteshot) menggunakan tangkapan layar dari perangkat (`docs/screenshots/01–06.png`).
 
-## 下载
+## Unduhan
 
-前往 [GitHub Releases](https://github.com/Taocrypt/MicMask/releases/latest) 下载 `MicMask-<版本>-android-arm64-v8a.apk`。已安装的用户可以在 App 内「设置 → 其他 → 关于 MicMask → 检查更新」直接升级。
+Unduh `MicMask-<versi>-android-arm64-v8a.apk` dari [GitHub Releases](https://github.com/Taocrypt/MicMask/releases/latest). Jika MicMask sudah terpasang, perbarui langsung dari aplikasi melalui **Setelan → Lainnya → Tentang MicMask → Periksa pembaruan**.
 
-## 快速开始
+## Mulai cepat
 
-1. **安装 MicMask**，首次打开阅读并同意使用说明，允许麦克风权限。
-2. **安装并启动 Shizuku**（Android 11+ 可用无线调试启动，无需电脑和 Root），在 MicMask「设置 → 运行模式」选择「Shizuku 模式」并授权。
-3. **获取音色**：在「设置 → 模型仓库」添加你信任的仓库后下载音色，或在「变声 → AI 变声」点「导入模型」导入 `.pth` + `.index`。
-4. **开始变声**：选中音色，调整音高偏移（男声→女声 +12），点「开始」。
-5. **打开 QQ / 微信 / 游戏** 正常语音即可。戴耳机并打开「实时耳返」可以听到自己的变声效果。
+1. **Pasang MicMask**, baca dan setujui pemberitahuan penggunaan saat pertama kali dibuka, lalu izinkan akses mikrofon.
+2. **Pasang dan jalankan Shizuku**. Di Android 11 atau yang lebih baru, Shizuku dapat dijalankan melalui Debug nirkabel tanpa komputer atau root. Di MicMask, pilih **Setelan → Mode operasi → Mode Shizuku**, lalu berikan izin.
+3. **Dapatkan model suara**: tambahkan repositori tepercaya di **Setelan → Repositori model**, lalu unduh model. Anda juga dapat membuka **Pengubah suara → Pengubah suara AI** dan mengetuk **Impor model** untuk mengimpor berkas `.pth` dan `.index`.
+4. **Mulai mengubah suara**: pilih model suara, atur pergeseran nada (suara pria menjadi wanita: +12), lalu ketuk **Mulai**.
+5. **Buka QQ, WeChat, atau game** dan gunakan obrolan suara seperti biasa. Gunakan headphone dan aktifkan **Monitor langsung** untuk mendengar suara Anda yang sudah diubah.
 
-详细步骤、参数说明和排错见 **[使用手册](docs/manual.md)**。
+Petunjuk rinci, penjelasan parameter, dan pemecahan masalah tersedia di **[panduan penggunaan](docs/manual.md)**.
 
-## 系统要求
+## Persyaratan sistem
 
-| 项目 | 要求 |
+| Komponen | Persyaratan |
 | --- | --- |
-| Android | 8.0 及以上；Shizuku 注入模式需要 Android 10 及以上 |
-| 架构 | 仅 arm64-v8a |
-| 处理器 | 实测设备为骁龙 8 Gen 3、天玑 9400 / 9500；中端芯片建议使用省电 0.5 秒档；骁龙与天玑平台都可选 NPU 加速 |
-| 其他 | 实时注入需要 Shizuku；建议佩戴耳机 |
+| Android | Versi 8.0 atau lebih baru. Mode injeksi Shizuku memerlukan Android 10 atau lebih baru. |
+| Arsitektur | Hanya arm64-v8a |
+| Prosesor | Diuji pada Snapdragon 8 Gen 3 dan Dimensity 9400 / 9500. Pada ponsel kelas menengah, gunakan mode Hemat daya 0,5 detik. Akselerasi NPU tersedia di platform Snapdragon dan Dimensity. |
+| Lainnya | Injeksi real-time memerlukan Shizuku. Headphone disarankan. |
 
-## 已知限制
+## Batasan yang diketahui
 
-- 端到端约 300 ms 为骁龙 8 Gen 3 标准档实测；开启 NPU 后天玑 9400 / 9500 与骁龙 8 Gen 3 同档（App 状态行延迟实测约 610–690 ms，见下文 NPU 一节）。其他机型延迟可能更高；性能不足时会自动降到省电档。
-- 量化模型相对电脑端有一定音质损失。
-- 外放场景可能啸叫，请戴耳机。
-- 部分机型的系统音频策略不支持注入，实时变声不可用（可用普通模式录播）。
-- 普通模式为扬声器外放，对方可能同时听到原声。
-- 无线调试启动的 Shizuku 在手机重启后需要重新启动。
+- Latensi sekitar 300 ms dari ujung ke ujung diukur pada Snapdragon 8 Gen 3 dengan mode Standar. Dengan NPU aktif, Dimensity 9400 / 9500 memiliki latensi sekelas Snapdragon 8 Gen 3. Latensi yang ditampilkan di status aplikasi sekitar 610–690 ms; lihat bagian NPU di bawah. Ponsel lain mungkin memiliki latensi lebih tinggi. Jika kinerja tidak memadai, aplikasi otomatis beralih ke mode Hemat daya.
+- Model terkuantisasi memiliki penurunan kualitas suara dibandingkan model versi desktop.
+- Penggunaan speaker dapat menimbulkan dengung. Gunakan headphone.
+- Kebijakan audio sistem pada beberapa ponsel tidak mendukung injeksi, sehingga pengubahan suara real-time tidak tersedia. Anda masih dapat menggunakan Mode biasa untuk merekam dan memutar suara.
+- Mode biasa memutar suara melalui speaker, sehingga lawan bicara mungkin juga mendengar suara asli.
+- Shizuku yang dijalankan melalui Debug nirkabel harus dijalankan kembali setelah ponsel dimulai ulang.
 
-更多问题见手册的 [常见问题与排查](docs/manual.md#常见问题与排查)。
+Baca bagian [Pertanyaan umum dan pemecahan masalah](docs/manual.md#常见问题与排查) di panduan untuk informasi lainnya.
 
-## 模型说明
+## Model suara
 
-MicMask **不附带任何音色模型**。在「设置 → 模型仓库」填写仓库地址（models.json 链接、GitHub 或 CNB 仓库），或在 AI 变声页导入本地模型。请只使用你本人的声音或已获得授权的模型。
+MicMask **tidak menyertakan model suara apa pun**. Masukkan alamat repositori di **Setelan → Repositori model**. Alamat dapat berupa tautan `models.json` atau repositori GitHub maupun CNB. Anda juga dapat mengimpor model lokal dari halaman Pengubah suara AI. Gunakan hanya suara Anda sendiri atau model yang penggunaannya telah Anda izinkan.
 
-## NPU 与推理加速
+## NPU dan akselerasi inferensi
 
-2.1 测试版起，AI 实时变声可以把部分推理交给骁龙 NPU（QNN HTP）；2.1.4-alpha.7 起天玑也可以用 NPU（见本节末）：
+Sejak beta 2.1, pengubahan suara AI real-time dapat memindahkan sebagian proses inferensi ke NPU Snapdragon (QNN HTP). Sejak 2.1.4-alpha.7, NPU Dimensity juga didukung; rinciannya ada di bagian ini.
 
-- **声码器**：自动 / ORT / NEON fp16 / NPU。自动会实测几种方式取最快；NEON fp16 需要 ARMv8.2 半精度指令。
-- **HuBERT 用 NPU**：独立开关；首次使用会在本机改写并编译模型，不比 CPU 快或校验不通过就自动留在 CPU。
-- **NPU 组件**：高通 QNN 运行库按高通自己的许可发布，不属于 MicMask 的开源部分，不随 APK 或仓库分发；首次开启时经你同意后，从 Maven Central 或其国内镜像下载官方包并逐个校验。
-- 支持的骁龙平台按 SoC 自动匹配 HTP 版本（V68–V81）。
-- 天玑（Android 12 及以上，测试中）：声码器、HuBERT 和音高（RMVPE）可以交给天玑 NPU（经 Google LiteRT 调用联发科 NPU）。全部开启后实测 App 状态行延迟：OnePlus（天玑 9400，MT6991）前台 688 ms / 后台 666 ms，Xiaomi（天玑 9500，MT6993）前台 682 ms / 后台 668 ms，与 vivo X100（骁龙 8 Gen 3）前台 610–646 ms / 后台 618–637 ms 相当；开 NPU 前这两台天玑前台为 827–986 ms 和 857 ms。天玑 9300 及更低型号未实测 NPU；NNAPI 和 WebGPU 在天玑 9300 系实测都比 CPU 慢，不接。其他芯片只用 CPU。
-- 出错或校验不通过会自动退回 CPU 通路，不影响出声。
+- **Vocoder**: Otomatis, ORT, NEON fp16, atau NPU. Mode Otomatis menguji beberapa opsi dan memilih yang tercepat. NEON fp16 memerlukan instruksi presisi setengah ARMv8.2.
+- **HuBERT di NPU**: tersedia sebagai pengaturan terpisah. Saat pertama kali digunakan, model ditulis ulang dan dikompilasi di perangkat. Jika tidak lebih cepat atau verifikasi gagal, aplikasi tetap menggunakan CPU.
+- **Komponen NPU**: runtime QNN Qualcomm menggunakan lisensi Qualcomm sendiri. Runtime ini bukan bagian dari kode sumber terbuka MicMask dan tidak disertakan dalam APK atau repositori. Saat diaktifkan pertama kali, paket resmi diunduh dari Maven Central atau cerminnya di Tiongkok daratan setelah Anda menyetujuinya. Setiap paket diverifikasi.
+- Platform Snapdragon yang didukung dicocokkan secara otomatis dengan versi HTP berdasarkan SoC (V68–V81).
+- **Dimensity** (Android 12 atau lebih baru, masih diuji): vocoder, HuBERT, dan ekstraksi nada (RMVPE) dapat menggunakan NPU Dimensity melalui Google LiteRT dan NPU MediaTek. Dengan semuanya aktif, latensi status aplikasi yang diukur adalah 688 ms di latar depan dan 666 ms di latar belakang pada OnePlus (Dimensity 9400, MT6991), serta 682 ms dan 668 ms pada Xiaomi (Dimensity 9500, MT6993). Hasil ini sekelas vivo X100 (Snapdragon 8 Gen 3), yaitu 610–646 ms di latar depan dan 618–637 ms di latar belakang. Sebelum NPU diaktifkan, latensi latar depan pada kedua ponsel Dimensity tersebut masing-masing 827–986 ms dan 857 ms. NPU pada Dimensity 9300 atau model yang lebih lama belum diuji. NNAPI dan WebGPU terukur lebih lambat daripada CPU pada keluarga Dimensity 9300, sehingga tidak digunakan. Chip lainnya hanya menggunakan CPU.
+- Jika terjadi kesalahan atau verifikasi gagal, aplikasi otomatis kembali ke jalur CPU agar audio tetap berjalan.
 
-各机型实测数据、日志与转换脚本见 [testapps/perftest/results](testapps/perftest/results/README.md)。实测延迟口径：端到端「骁龙 8 Gen 3 标准档实测约 300 ms」；App 状态行延迟骁龙 8 Gen 3 与天玑 9400 / 9500（开 NPU）同为约 610–690 ms。其他机型以你自己的性能测试为准。
+Hasil pengujian tiap perangkat, log, dan skrip konversi tersedia di [testapps/perftest/results](testapps/perftest/results/README.md). Patokan latensi: sekitar 300 ms dari ujung ke ujung pada Snapdragon 8 Gen 3 dengan mode Standar. Latensi status aplikasi sekitar 610–690 ms pada Snapdragon 8 Gen 3 dan Dimensity 9400 / 9500 saat NPU aktif. Untuk ponsel lain, gunakan hasil pengujian kinerja perangkat Anda.
 
-## 从源码构建
+## Membangun dari kode sumber
 
 ```sh
 ./gradlew :app:assembleDebug
 ```
 
-需要 JDK 17、Android SDK（compileSdk 37）。发版签名通过 `-PsigningProps=signing.properties`（storeFile / storePassword / keyAlias / keyPassword）传入，签名文件不要放进仓库。
+Memerlukan JDK 17 dan Android SDK (`compileSdk 37`). Penandatanganan rilis diberikan melalui `-PsigningProps=signing.properties` (`storeFile`, `storePassword`, `keyAlias`, dan `keyPassword`). Jangan simpan berkas penandatanganan di repositori.
 
-推送 `v<版本号>` 标签后，GitHub Actions 会自动构建并发布 Release，说明取自 [CHANGELOG.md](CHANGELOG.md)。App 内置的使用教程在构建时由 `docs/manual.md` 复制生成，只需维护这一份文件。
+Saat tag `v<nomor versi>` dipush, GitHub Actions akan membangun aplikasi dan menerbitkan Release secara otomatis. Catatan rilis diambil dari [CHANGELOG.md](CHANGELOG.md). Panduan di dalam aplikasi dibuat saat proses build dari `docs/manual.md`; cukup pelihara berkas tersebut.
 
-## 赞赏与交流
+## Dukungan dan komunitas
 
-- **赞赏**：MicMask 完全免费、开源。喜欢的话可以在 [爱发电](https://afdian.com/a/taocrypt) 支持一下，赞助者会出现在 App 的赞赏墙上，赞助期内 App 不显示推广。
-- **QQ 交流群**：780988679
-- **问题反馈**：[GitHub Issues](https://github.com/Taocrypt/MicMask/issues)，或 App 内「关于 MicMask → 交流反馈 → 反馈问题」（可附带日志）
+- **Dukungan**: MicMask sepenuhnya gratis dan sumber terbuka. Jika Anda menyukainya, dukung proyek ini melalui [Afdian](https://afdian.com/a/taocrypt). Nama pendukung akan ditampilkan di halaman apresiasi dalam aplikasi. Selama masa dukungan, promosi tidak ditampilkan di aplikasi.
+- **Grup QQ**: 780988679
+- **Masukan**: laporkan melalui [GitHub Issues](https://github.com/Taocrypt/MicMask/issues), atau buka **Tentang MicMask → Komunitas dan masukan → Laporkan masalah** di aplikasi. Anda dapat melampirkan log.
 
-## 致谢
+## Ucapan terima kasih
 
-按功能分组（与 App「关于 → 参考项目」一致）。
+Proyek berikut dikelompokkan berdasarkan fungsinya, seperti pada **Tentang → Referensi** di aplikasi.
 
-**实时变声**
-- [RVC WebUI](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI)：Retrieval-based Voice Conversion 音色转换
-- [atri-vc](https://github.com/spider996/atri-vc)：本项目的起点，实时 RVC 安卓实现
-- [mobile-rvc](https://github.com/nasuiyile/mobile-rvc)：手机端实时变声参考；原生 NEON fp16 声码器内核移植自该项目，响度跟随、共振峰偏移、相位锁定三项参数也参考了它的实现（MIT，声明见 NOTICE.md）
-- [RVC-Android](https://github.com/ouor/RVC-Android)：安卓端 RVC 推理方案参考
+**Pengubahan suara real-time**
+- [RVC WebUI](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI): konversi suara Retrieval-based Voice Conversion
+- [atri-vc](https://github.com/spider996/atri-vc): titik awal proyek ini dan implementasi RVC real-time untuk Android
+- [mobile-rvc](https://github.com/nasuiyile/mobile-rvc): referensi untuk pengubahan suara real-time di ponsel. Kernel vocoder NEON fp16 native diadaptasi dari proyek ini. Parameter volume mengikuti suara, pergeseran formant, dan penguncian fase juga merujuk pada implementasinya (MIT; lihat NOTICE.md).
+- [RVC-Android](https://github.com/ouor/RVC-Android): referensi inferensi RVC di Android
 
-**声纹变声**
-- [MeanVC2](https://github.com/ASLP-lab/MeanVC2)：实验性的声纹变声引擎，零样本流式音色转换（ASLP-lab，代码与权重 Apache-2.0），模型按需下载
-- [MeanVC2-ONNX](https://github.com/kiarina/meanvc2_onnx)：MeanVC2 的 ONNX 导出（kiarina，Apache-2.0）；MicMask 的 MeanVC2 流式推理与声纹提取逐行移植自其 meanvc2_onnx
-- [Vocos](https://github.com/gemelo-ai/vocos)：MeanVC2 使用的声码器（Copyright (c) 2023 Charactr Inc.，MIT）
-- [WavLM](https://github.com/microsoft/unilm/tree/master/wavlm)：说话人编码器的语音表征模型 WavLM-Large（Copyright (c) Microsoft Corporation，MIT）
-- [说话人编码器（UniSpeech）](https://github.com/microsoft/UniSpeech/tree/main/downstreams/speaker_verification)：提取音色用的 WavLM-Large + ECAPA-TDNN 说话人验证模型（Microsoft，CC BY-SA 3.0；kiarina 导出为 ONNX 并 int8 量化），按需下载，不随 APK 分发
+**Pengubahan suara berbasis identitas suara**
+- [MeanVC2](https://github.com/ASLP-lab/MeanVC2): mesin eksperimental untuk konversi suara streaming zero-shot berbasis identitas suara (ASLP-lab; kode dan bobot Apache-2.0). Model diunduh sesuai permintaan.
+- [MeanVC2-ONNX](https://github.com/kiarina/meanvc2_onnx): ekspor ONNX MeanVC2 (kiarina, Apache-2.0). Inferensi streaming dan ekstraksi identitas suara MeanVC2 di MicMask diadaptasi baris demi baris dari `meanvc2_onnx`.
+- [Vocos](https://github.com/gemelo-ai/vocos): vocoder yang digunakan MeanVC2 (Hak Cipta (c) 2023 Charactr Inc., MIT)
+- [WavLM](https://github.com/microsoft/unilm/tree/master/wavlm): model representasi ucapan WavLM-Large yang digunakan encoder pembicara (Hak Cipta (c) Microsoft Corporation, MIT)
+- [Encoder pembicara (UniSpeech)](https://github.com/microsoft/UniSpeech/tree/main/downstreams/speaker_verification): model verifikasi pembicara WavLM-Large + ECAPA-TDNN untuk ekstraksi suara (Microsoft, CC BY-SA 3.0; diekspor ke ONNX dan dikuantisasi int8 oleh kiarina). Model diunduh sesuai permintaan dan tidak disertakan dalam APK.
 
-**文字转语音**
-- [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS)：文本转语音
+**Teks ke ucapan**
+- [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS): sintesis teks ke ucapan
 
-**音高提取与人声处理**
-- [FCPE](https://github.com/CNChTu/FCPE)：可选的快速音高提取模型（MIT），由 MicMask 转成 ONNX 并量化，按需下载
-- [Alkove](https://github.com/alkove-ai/alkove)：可选的声纹聚焦（端侧目标人声提取，Apache-2.0），原生库随 APK，模型按需下载
+**Ekstraksi nada dan pemrosesan suara**
+- [FCPE](https://github.com/CNChTu/FCPE): model ekstraksi nada cepat opsional (MIT), dikonversi ke ONNX dan dikuantisasi oleh MicMask, diunduh sesuai permintaan
+- [Alkove](https://github.com/alkove-ai/alkove): fokus suara opsional untuk mengekstrak suara pembicara tertentu di perangkat (Apache-2.0). Pustaka native disertakan dalam APK, sedangkan model diunduh sesuai permintaan.
 
-**推理运行时**
-- [LiteRT](https://github.com/google-ai-edge/LiteRT)：Google 端侧推理引擎（Apache-2.0），天玑 NPU 声码器（测试中）经它调用联发科 NPU
-- [ONNX Runtime](https://github.com/microsoft/onnxruntime)：端侧推理引擎
+**Runtime inferensi**
+- [LiteRT](https://github.com/google-ai-edge/LiteRT): mesin inferensi Google di perangkat (Apache-2.0); vocoder NPU Dimensity yang masih diuji menggunakannya untuk berjalan di NPU MediaTek
+- [ONNX Runtime](https://github.com/microsoft/onnxruntime): mesin inferensi di perangkat
 
-**系统权限与注入**
-- [Shizuku](https://github.com/RikkaApps/Shizuku)：免 Root 获取 shell 权限
+**Izin sistem dan injeksi**
+- [Shizuku](https://github.com/RikkaApps/Shizuku): mendapatkan izin shell tanpa root
 
-**界面组件**
-- [Haze](https://github.com/chrisbanes/haze)：柔光玻璃、模糊顶栏与下拉面板的背景模糊（Apache-2.0）
-- [Miuix](https://github.com/compose-miuix-ui/miuix)：界面组件库；连续曲率圆角用其 miuix-squircle（Apache-2.0）
-- [NetPilot](https://github.com/katiusu/NetPilot)：模糊顶栏、玻璃返回按钮、柔光玻璃底栏、宽屏侧栏、下拉弹窗、按钮弹簧动画与省电时关闭模糊的设计参考（Apache-2.0，部分参数改编，声明见 NOTICE.md）
+**Komponen antarmuka**
+- [Haze](https://github.com/chrisbanes/haze): efek buram pada bilah kaca lembut, bilah atas, dan panel tarik-turun (Apache-2.0)
+- [Miuix](https://github.com/compose-miuix-ui/miuix): pustaka komponen antarmuka. Sudut dengan kelengkungan kontinu menggunakan `miuix-squircle` (Apache-2.0).
+- [NetPilot](https://github.com/katiusu/NetPilot): referensi desain untuk bilah atas buram, tombol kembali bergaya kaca, bilah bawah kaca lembut, bilah sisi layar lebar, menu tarik-turun, animasi pegas tombol, dan penonaktifan efek buram saat penghemat baterai aktif (Apache-2.0; beberapa parameter diadaptasi, lihat NOTICE.md).
 
-上游与第三方声明见 [NOTICE.md](NOTICE.md)。
+Pemberitahuan untuk proyek upstream dan pihak ketiga tersedia di [NOTICE.md](NOTICE.md).
 
-## 免责声明
+## Penafian
 
-- 本项目仅供学习与娱乐。禁止用于冒充他人、诈骗、骚扰或任何违法用途，使用者自行承担全部责任。
-- 使用他人声音模型前须取得权利人授权；用真人或角色的声音可能涉及他人权益。依法需要标识的合成内容，请按要求标识。
-- 以上为使用提醒，不构成法律意见。
+- Proyek ini hanya untuk pembelajaran dan hiburan. Dilarang menggunakannya untuk menyamar sebagai orang lain, menipu, melecehkan, atau melakukan tindakan ilegal. Pengguna bertanggung jawab atas penggunaannya.
+- Dapatkan izin dari pemegang hak sebelum menggunakan model suara orang lain. Penggunaan suara orang nyata atau karakter dapat berdampak pada hak pihak lain. Beri label pada konten sintetis jika diwajibkan oleh hukum.
+- Keterangan ini merupakan pengingat penggunaan, bukan nasihat hukum.
 
-## 许可证
+## Lisensi
 
-[GPL-3.0](LICENSE)。上游与第三方声明见 [NOTICE.md](NOTICE.md)。
+[GPL-3.0](LICENSE). Pemberitahuan untuk proyek upstream dan pihak ketiga tersedia di [NOTICE.md](NOTICE.md).
 
-公告、推荐位、反馈与可选匿名统计使用 Beacon SDK（MIT，见 [beacon/LICENSE](beacon/LICENSE)）；源码或本地构建未注入后台地址时自动关闭。
+Pengumuman, rekomendasi, masukan, dan statistik anonim opsional menggunakan Beacon SDK (MIT; lihat [beacon/LICENSE](beacon/LICENSE)). Fitur tersebut otomatis dinonaktifkan pada kode sumber atau build lokal yang tidak menyertakan alamat backend.
