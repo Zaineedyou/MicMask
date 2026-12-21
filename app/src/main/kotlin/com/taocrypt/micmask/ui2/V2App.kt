@@ -479,6 +479,15 @@ fun V2App(vm: MainViewModel) {
                     colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary())
             }
         }
+        // 阶段 B1：「导入模型」里选了 SVC 文件 → 提示去文件变声页导入（这里不导入）
+        if (st.svcHintDialog && !st.importing) {
+            WindowDialog(show = true, title = tr("这是 SVC 模型"), onDismissRequest = { vm.dismissSvcHint() }) {
+                Text(tr("so-vits-svc 4.1 导出的模型（<名字>_SoVits.onnx 和 <名字>.json）只用于文件变声，不能用于实时变声。请到「文件变声」页面，变声引擎选「SVC 模型」，再点「导入 SVC 模型」，两个文件一起选。"), fontSize = 14.sp)
+                top.yukonga.miuix.kmp.basic.TextButton(tr("去文件变声"), onClick = { vm.dismissSvcHint(); vm.setFileSvc(); openSub("file") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary())
+                top.yukonga.miuix.kmp.basic.TextButton(tr("知道了"), onClick = { vm.dismissSvcHint() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+            }
+        }
         // 音色独立配置：导入包带的配置与本机已有的不同，问覆盖还是保留
         st.vcfgImportAsk.firstOrNull()?.takeIf { !st.importing }?.let { vid ->
             WindowDialog(show = true, title = tr("导入的音色带有配置"), onDismissRequest = { vm.vcfgImportAnswer(vid, false) }) {

@@ -81,6 +81,13 @@ internal fun FilePage(vm: MainViewModel, st: UiState) {
     }
     var modelNoPick by remember { mutableStateOf(false) }
     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) vm.importModelFiles(it) else modelNoPick = true }
+    // 阶段 B1：SVC 模型导入（<名字>_SoVits.onnx + <名字>.json，可附 config.json）
+    val svcPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) vm.importSvc(it) }
+    var svcHelp by remember { mutableStateOf(false) }
+    var svcList by remember { mutableStateOf(false) }
+    var svcSpkOpen by remember { mutableStateOf(false) }
+    var svcDel by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { vm.refreshSvc() }
     if (modelNoPick) NoPickDialog(tr("没有想导入的模型？"), com.taocrypt.micmask.repo.ResourcePage.RVC_VOICE) { modelNoPick = false }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) vm.startRecording() else Toast.makeText(ctx, tr("没有麦克风权限，无法录音"), Toast.LENGTH_LONG).show()
@@ -99,24 +106,41 @@ internal fun FilePage(vm: MainViewModel, st: UiState) {
             Column(Modifier.padding(16.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(tr("跟随当前音色"), onClick = { vm.setFileUseVoice(true) }, enabled = !st.busy, modifier = Modifier.weight(1f),
-                        colors = if (st.fileUseVoice) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors())
+                        colors = if (st.fileUseVoice && !st.fileSvc) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors())
+                    TextButton(tr("SVC 模型"), onClick = { vm.setFileSvc() }, enabled = !st.busy, modifier = Modifier.weight(1f),
+                        colors = if (st.fileSvc) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors())
                     TextButton(tr("亚托莉句级"), onClick = { vm.setFileUseVoice(false) }, enabled = !st.busy, modifier = Modifier.weight(1f),
-                        colors = if (!st.fileUseVoice) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors())
+                        colors = if (!st.fileUseVoice && !st.fileSvc) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors())
                 }
                 Spacer(Modifier.height(8.dp))
-                if (st.fileUseVoice) {
+                if (st.fileSvc) {
+                    val conf = remember(st.fileSvcSel, st.svcModels) { vm.svcConf(st.fileSvcSel) }
+                    Text(st.fileSvcSel?.let { tr("当前 SVC 模型：{0}", it) } ?: tr("还没有 SVC 模型"), fontWeight = FontWeight.Medium)
+                    if (conf != null) Text(com.taocrypt.micmask.SvcModels.describe(conf) + " · " + tr("说话人：{0}", conf.characters.getOrElse(st.fileSvcSpk) { conf.characters.first() }),
+                        fontSize = 12.sp, color = Dim)
+                    Text(tr("so-vits-svc 4.1 模型，只支持 vec768l12 编码器；合成用 CPU，比 RVC 音色慢，适合唱歌和长音频离线转换"), fontSize = 12.sp, color = Dim)
+                } else if (st.fileUseVoice) {
                     val info = remember(st.fileFp32, st.resultFile, st.liveVoice, st.liveVoices, st.busy) { vm.fileVoiceInfo() }
                     Text(info.first?.let { tr("当前音色：{0}", it) } ?: tr("还没有音色"), fontWeight = FontWeight.Medium)
                     Text(info.second, fontSize = 12.sp, color = Dim)
                     Text(tr("在变声页切换音色，这里自动跟随；模型在开始变声时加载"), fontSize = 12.sp, color = Dim)
                 } else Text(tr("固定用亚托莉专用的句级合成器，不跟随所选音色"), fontSize = 12.sp, color = Dim)
             }
-            if (st.fileUseVoice) ArrowPreference(title = tr("释放模型内存"), summary = tr("转换完模型会留在内存里，下次更快；点击释放"),
+            if (st.fileSvc) {
+                val conf = remember(st.fileSvcSel, st.svcModels) { vm.svcConf(st.fileSvcSel) }
+                if (conf != null && conf.characters.size > 1) ArrowPreference(title = tr("说话人"),
+                    summary = conf.characters.getOrElse(st.fileSvcSpk) { conf.characters.first() }, onClick = { svcSpkOpen = true })
+                ArrowPreference(title = if (st.svcImporting) tr("导入中 · {0}", st.svcImportName) else tr("导入 SVC 模型"),
+                    summary = tr("同时选 <名字>_SoVits.onnx 和 <名字>.json 两个文件"), onClick = { if (!st.svcImporting && !st.busy) svcPicker.launch(arrayOf("*/*")) })
+                ArrowPreference(title = tr("SVC 模型怎么导出"), summary = tr("在电脑上用官方 so-vits-svc 4.1-Stable 的 onnx_export.py"), onClick = { svcHelp = true })
+                if (st.svcModels.isNotEmpty()) ArrowPreference(title = tr("已导入的 SVC 模型"), summary = tr("{0} 个，点开切换或删除", st.svcModels.size), onClick = { svcList = true })
+            }
+            if (st.fileUseVoice || st.fileSvc) ArrowPreference(title = tr("释放模型内存"), summary = tr("转换完模型会留在内存里，下次更快；点击释放"),
                 onClick = { vm.unloadEngine() })
         }
 
         // ---- 句级模型（只在亚托莉句级时显示） ----
-        if (!st.fileUseVoice) {
+        if (!st.fileUseVoice && !st.fileSvc) {
         SmallTitle(tr("句级模型"))
         Card(Modifier.fillMaxWidth().padding(Pad2)) {
             st.modelItems.filterNot { it.name in ModelStore.DEFAULT_VOICE_NETG }.forEach { m ->
@@ -203,10 +227,14 @@ internal fun FilePage(vm: MainViewModel, st: UiState) {
             if (pitchInput) NumberInputDialog(tr("变调"), tr("半音"), st.pitchShift, -24f, 24f, 0.1f, { pitchInput = false }) { vm.setPitch(it) }
             if (kotlin.math.abs(st.pitchShift) > 12f) Text(tr("超过 ±12 半音：音高超出模型常见范围，可能失真、发虚"), fontSize = 12.sp, color = MiuixTheme.colorScheme.error,
                 modifier = Modifier.padding(horizontal = 16.dp))
+            if (st.fileSvc) {
+                LabeledSlider(tr("噪声比例"), "%.2f".format(st.fileSvcNoise), tr("SVC 的 noise_scale，默认 0.4；调小更稳、调大更有变化"), st.fileSvcNoise, 0f..1f) { vm.setSvcNoise(it) }
+            } else {
             SwitchPreference(checked = st.useIndex, onCheckedChange = { vm.setUseIndex(it) }, title = tr("音色检索"),
                 summary = tr("更像目标音色，慢一点；需要检索文件"))
             if (st.useIndex) LabeledSlider(tr("检索混合比例"), "%.2f".format(st.indexRate), null, st.indexRate, 0f..1f) { vm.setIndexRate(it) }
             LabeledSlider(tr("无声段保护"), "%.2f".format(st.protect), tr("越小越贴近检索音色，太小静音段易出杂音，默认 0.33"), st.protect, 0f..0.5f) { vm.setProtect(it) }
+            }
         }
         // ---- 高级参数（样式同文字转语音页：开关展开，默认关） ----
         var advOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -224,7 +252,7 @@ internal fun FilePage(vm: MainViewModel, st: UiState) {
                     st.fileMaxSec, micmask.core.FileSegments.MAX_SEC_MIN..micmask.core.FileSegments.MAX_SEC_MAX, 9) { vm.setFileMaxSec(it) }
                 LabeledSlider(tr("段间重叠"), tr("%.1f 秒").format(st.fileOverlap), tr("相邻两段多算这么长并交叉淡化，接缝更自然"),
                     st.fileOverlap, micmask.core.FileSegments.OVERLAP_MIN..micmask.core.FileSegments.OVERLAP_MAX, 4) { vm.setFileOverlap(it) }
-                if (!st.fileUseVoice) {
+                if (!st.fileUseVoice && !st.fileSvc) {
                     LabeledSlider(tr("说话人 ID"), "${st.sid}", tr("单人模型保持 0"), st.sid.toFloat(), 0f..108f, 107) { vm.setSid(it.roundToInt()) }
                     LabeledSlider(tr("拼接重叠"), tr("{0} 帧", st.overlap), tr("句级合成器分块拼接的平滑程度"), st.overlap.toFloat(), 0f..256f, 15) { vm.setOverlap(it.roundToInt()) }
                 }
@@ -241,8 +269,8 @@ internal fun FilePage(vm: MainViewModel, st: UiState) {
         Spacer(Modifier.height(16.dp))
         Card(Modifier.fillMaxWidth().padding(Pad2)) {
             Column(Modifier.padding(16.dp)) {
-                val ready = st.fileUseVoice || st.engineLoaded
-                TextButton(when { st.recording -> tr("先停止录音"); st.srcLoading != null -> tr("正在读取音频…"); st.busy -> tr("转换中…"); !ready -> tr("请先加载模型"); st.srcName == null -> tr("请先选择音频或录音"); else -> tr("开始变声") },
+                val ready = if (st.fileSvc) st.fileSvcSel != null && st.fileSvcSel in st.svcModels else st.fileUseVoice || st.engineLoaded
+                TextButton(when { st.recording -> tr("先停止录音"); st.srcLoading != null -> tr("正在读取音频…"); st.busy -> tr("转换中…"); !ready && st.fileSvc -> tr("请先导入 SVC 模型"); !ready -> tr("请先加载模型"); st.srcName == null -> tr("请先选择音频或录音"); else -> tr("开始变声") },
                     onClick = { vm.convert() }, enabled = st.srcName != null && ready && !st.busy && !st.recording,
                     modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.textButtonColorsPrimary())
                 if (st.busy && st.srcLoading == null) {
@@ -306,6 +334,71 @@ internal fun FilePage(vm: MainViewModel, st: UiState) {
         val resCount = remember(st.resultFile, resList) { vm.listResults().size }
         if (resCount > 0) Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 12.dp)) {
             ArrowPreference(title = tr("历史结果"), summary = tr("{0} 条，保留最近 {1} 条", resCount, MainViewModel.MAX_RESULTS), onClick = { resList = vm.listResults() })
+        }
+    }
+
+    if (svcHelp) {
+        WindowDialog(show = true, title = tr("SVC 模型怎么导出"), onDismissRequest = { svcHelp = false }) {
+            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(tr("在电脑上用官方 so-vits-svc 4.1-Stable 仓库自带的 onnx_export.py 导出，手机上不能直接导入 .pth。只支持编码器为 vec768l12 的模型（训练配置 config.json 里 speech_encoder 是 vec768l12）。"), fontSize = 14.sp)
+                Text(tr("1. 下载 so-vits-svc 的 4.1-Stable 分支，按它的说明装好 Python 依赖。"), fontSize = 14.sp)
+                Text(tr("2. 在仓库根目录新建文件夹 checkpoints/<名字>/，把训练用的 config.json 放进去，把模型 G_xxx.pth 复制进去并改名为 model.pth。"), fontSize = 14.sp)
+                Text(tr("3. 在仓库根目录运行 python onnx_export.py -n <名字>。"), fontSize = 14.sp)
+                Text(tr("4. 得到 checkpoints/<名字>/<名字>_SoVits.onnx 和 checkpoints/<名字>.json 两个文件，传到手机。"), fontSize = 14.sp)
+                Text(tr("5. 回到这里点「导入 SVC 模型」，两个文件一起选（也可以把 config.json 一起选上，用来核对编码器）。"), fontSize = 14.sp)
+                Text(tr("导入时会核对采样率、Hop、编码器、说话人和音量嵌入；对不上会写明哪一项不对。浅扩散模型、聚类和特征检索文件暂不支持。"), fontSize = 12.sp, color = Dim)
+                TextButton(tr("知道了"), onClick = { svcHelp = false }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.textButtonColorsPrimary())
+            }
+        }
+    }
+    if (svcList) {
+        WindowDialog(show = true, title = tr("SVC 模型"), summary = tr("点一个设为当前模型"), onDismissRequest = { svcList = false }) {
+            Column {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                    st.svcModels.forEach { n ->
+                        val on = n == st.fileSvcSel
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(14.dp))
+                            .background(if (on) MiuixTheme.colorScheme.primary.copy(alpha = 0.12f) else MiuixTheme.colorScheme.secondaryContainer)
+                            .clickable { vm.selectSvc(n); svcList = false }
+                            .padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(n, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                val c = remember(n) { vm.svcConf(n) }
+                                Text(listOfNotNull(c?.let { com.taocrypt.micmask.SvcModels.describe(it) }, "%.0f MB".format(vm.svcSize(n) / 1048576.0)).joinToString(" · "), fontSize = 12.sp, color = Dim)
+                            }
+                            TextButton(tr("删除"), onClick = { svcDel = n }, enabled = !st.busy)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                TextButton(tr("关闭"), onClick = { svcList = false }, modifier = Modifier.fillMaxWidth())
+            }
+        }
+    }
+    svcDel?.let { n ->
+        WindowDialog(show = true, title = tr("删除 SVC 模型"), summary = tr("删除「{0}」的两个文件，需要时重新导入。", n), onDismissRequest = { svcDel = null }) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(tr("取消"), onClick = { svcDel = null }, modifier = Modifier.weight(1f))
+                TextButton(tr("删除"), onClick = { vm.deleteSvc(n); svcDel = null; if (st.svcModels.size <= 1) svcList = false }, modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.textButtonColorsPrimary())
+            }
+        }
+    }
+    if (svcSpkOpen) {
+        val conf = remember(st.fileSvcSel) { vm.svcConf(st.fileSvcSel) }
+        WindowDialog(show = true, title = tr("说话人"), onDismissRequest = { svcSpkOpen = false }) {
+            Column {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                    conf?.characters?.forEachIndexed { i, nm ->
+                        val on = i == st.fileSvcSpk
+                        Text(nm, Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(14.dp))
+                            .background(if (on) MiuixTheme.colorScheme.primary.copy(alpha = 0.12f) else MiuixTheme.colorScheme.secondaryContainer)
+                            .clickable { vm.setSvcSpk(i); svcSpkOpen = false }.padding(horizontal = 14.dp, vertical = 12.dp), fontSize = 15.sp)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                TextButton(tr("关闭"), onClick = { svcSpkOpen = false }, modifier = Modifier.fillMaxWidth())
+            }
         }
     }
 

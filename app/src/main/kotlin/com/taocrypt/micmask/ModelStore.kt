@@ -102,10 +102,14 @@ object ModelStore {
      * 检查一个 ONNX 是不是 w-okada voice-changer 导出的 RVC 模型（输入 feats/p_len/pitch/pitchf/sid）。
      * 返回 null 表示可以作为兼容模式导入，否则返回不能导入的原因。
      */
+    /** [checkCompatOnnx] 认出 SVC 合成器时返回的标记 */
+    const val SVC_ONNX = "\u0000svc"
     fun checkCompatOnnx(f: File): String? = runCatching {
         val env = ai.onnxruntime.OrtEnvironment.getEnvironment()
         env.createSession(f.absolutePath, ai.onnxruntime.OrtSession.SessionOptions()).use { s ->
             val ins = s.inputInfo
+            // SVC（so-vits-svc 4.1）合成器：交给调用方弹窗提示去文件变声页
+            if ("mel2ph" in ins && "noise" in ins && "c" in ins) return SVC_ONNX
             if ("feats" !in ins || "p_len" !in ins) return tr("不是 RVC 模型（缺 feats/p_len 输入）")
             if ("pitch" !in ins || "pitchf" !in ins) return tr("只支持带音高（f0）的模型")
             val ft = (ins["feats"]!!.info as? ai.onnxruntime.TensorInfo)
